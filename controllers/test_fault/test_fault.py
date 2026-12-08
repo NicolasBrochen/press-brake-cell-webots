@@ -12,6 +12,8 @@ itself is not touched) and then the operator:
     misplaced      the top blank is 20 mm off on the stack
     missing        the top blank lies beside the stack
     contact        an obstacle appears on the path of the gripper
+    late_bend      the second `bend` of press_error, but in the middle of the second stroke (arm following the sheet)
+    late_contact   an obstacle above the pallet: the arm retraces the whole cycle to get home
 Checked for each: `hold` sent and the arm still, tower red, no further job, R refused before A, tower orange after A,
 and after R one complete part produced from the right blank without any contact. Exit status 0 / 1.
 """
@@ -36,9 +38,14 @@ CASES = {          # case: (blank used by the production after the restart, blan
     "misplaced": ("SHEET_5", None),
     "missing": ("SHEET_5", None),
     "contact": ("SHEET_5", None),
+    "late_bend": ("SHEET_4", "SHEET_5"),
+    "late_contact": ("SHEET_4", "SHEET_5"),
 }
 JOBS_PER_PART = 7
-OBSTACLE_AT = (L.STACK[0], L.STACK[1], L.STACK[2] + 0.22)     # where the gripper comes to take the top blank
+OBSTACLE_AT = {                  # contact: where the gripper comes to take the top blank / to put down the first part
+    "contact": (L.STACK[0], L.STACK[1], L.STACK[2] + 0.22),
+    "late_contact": tuple(C.tcp_on(C.pallet_sheet(0), C.GRIP_B1)[i][3] + (0.0, 0.0, 0.33)[i] for i in range(3)),
+}
 
 
 # ====================================================================== worlds
@@ -58,7 +65,7 @@ def write_worlds():
             j = text.index("\n", i)
             dx = 0.02 if case == "misplaced" else 0.40
             text = text[:i] + "%.7g %.7g %.7g" % (T[0][3] + dx, T[1][3], T[2][3]) + text[j:]
-        if case == "contact":
+        if case.endswith("contact"):
             text += ('DEF OBSTACLE Solid { translation 0 0 -3 name "obstacle" children [ Shape { appearance '
                      'PBRAppearance { baseColor 0.9 0.2 0.1 } geometry Box { size 0.1 0.1 0.1 } } ] '
                      'boundingObject Box { size 0.1 0.1 0.1 } }\n')
@@ -190,11 +197,17 @@ class Tester:
                 self.tx[1].send(json.dumps({"cmd": "hold"}))
                 self.log("saboteur: stray hold sent to the robot")
             self.once(lambda: self.sent(1, cmd="job", id=2), freeze, delay=1.0)
-        elif self.case == "contact":
+        elif self.case.endswith("contact"):
             def drop():
-                self.sup.getFromDef("OBSTACLE").getField("translation").setSFVec3f(list(OBSTACLE_AT))
+                self.sup.getFromDef("OBSTACLE").getField("translation").setSFVec3f(list(OBSTACLE_AT[self.case]))
                 self.log("saboteur: obstacle on the path of the gripper")
-            self.once(lambda: self.sent(1, cmd="job", id=1), drop)
+            job = 1 if self.case == "contact" else JOBS_PER_PART         # load / deposit of the first part
+            self.once(lambda: self.sent(1, cmd="job", id=job), drop)
+        elif self.case == "late_bend":
+            def double():
+                self.tx[3].send(json.dumps(self.sent(3, cmd="bend", k=1)[0]))
+                self.log("saboteur: second bend command to the press during stroke 2")
+            self.once(lambda: self.sent(3, cmd="bend", k=1), double, delay=2.0)
 
     def repair(self):
         """What the operator does before acknowledging."""
@@ -202,7 +215,7 @@ class Tester:
             T = C.stack_sheet(5)
             self.sheet("SHEET_5").getField("translation").setSFVec3f([T[0][3], T[1][3], T[2][3]])
             self.log("operator: top blank put back on the stack")
-        elif self.case == "contact":
+        elif self.case.endswith("contact"):
             self.sup.getFromDef("OBSTACLE").getField("translation").setSFVec3f([0, 0, -3])
             self.log("operator: obstacle removed")
         elif self.case == "start_timeout":
@@ -234,14 +247,20 @@ class Tester:
         self.check(not self.sent(1, since=t_fault, cmd="reset"), "nothing moves on A alone")
 
         t_restart = self.sup.getTime()
+        at_home = []                         # TCP the moment the robot reports it: the next job starts right after
+        self.once(lambda: self.sent(2, since=t_restart, evt="reset_done"), lambda: at_home.append(self.tcp()))
+        self.watch_contacts = True           # the whole way home is checked too
         self.key("R")
         self.wait(lambda: self.sent(2, since=t_restart, evt="reset_done"), 200.0, "the robot back home")
-        self.check(math.dist(self.tcp(), [C.HOME_TCP[i][3] for i in range(3)]) < 0.003, "robot back at home")
+        self.run_for(0.02)
+        home = [C.HOME_TCP[i][3] for i in range(3)]
+        self.check(bool(at_home) and math.dist(at_home[0], home) < 0.003, "robot back at home (%.1f mm off)"
+                   % (math.dist(at_home[0], home) * 1e3 if at_home else -1))
         if removed:
             p = self.sheet(removed).getPosition()
             self.check(p[0] < L.STACK[0] - 1.5 and p[2] < 0.01, "%s taken out of the cell (at %.2f, %.2f)"
                        % (removed, p[0], p[1]))
-        self.watch_contacts = True
+        self.log("robot home after %.1f s" % (self.sup.getTime() - t_restart))
         self.wait(lambda: len(self.sent(2, since=t_restart, evt="job_done")) >= JOBS_PER_PART
                   or self.lamp() == "red", 200.0, "a complete part after the restart")
         self.run_for(1.0)
@@ -254,7 +273,7 @@ class Tester:
         self.check(all(abs(a - 90) < 0.5 for a in angles) and off < 0.005,
                    "part made from %s in pallet slot 0 (bends %.2f / %.2f deg, %.1f mm)"
                    % (good, angles[0], angles[1], off * 1e3))
-        self.check(self.contacts == 0, "no contact during the restart production (%d)" % self.contacts)
+        self.check(self.contacts == 0, "no contact on the way home nor in the following production (%d)" % self.contacts)
 
 
 def main(case):

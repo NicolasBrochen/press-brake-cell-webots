@@ -26,6 +26,9 @@
   brief (« option `--batch` pour un essai sans rendu ») comme l'autorisant. Aucun Webots Windows ne tournait.
 - Les deux STEP (99 Mo) sont copiés comme demandé, bien que la simulation ne les lise pas ; ils ne sont recopiés que
   s'ils changent.
+- Le critère de succès de `--batch` dépend de la ligne de bilan de `cell_plc.py` (fichier tenu par C) : à adapter si
+  elle change. La version de ce tour ajoute `; blanks taken out: ...` à la fin ; le texte cherché en est toujours le
+  début (vérifié dans le code, pas par un nouvel essai).
 - La section défaut / redémarrage du README reprend la description de `cell_plc.py` écrite par C pendant ce tour ; je
   ne l'ai pas essayée.
 - Les licences du README reprennent les en-têtes des PROTO et des convertisseurs ; je n'ai pas relu les conditions

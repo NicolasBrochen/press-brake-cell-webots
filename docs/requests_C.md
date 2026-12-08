@@ -61,3 +61,18 @@ pli 1. Correctif d'une ligne chez moi (`CHANNELS_AT[0] = "CD"`), vérifié avec 
 
 **13. Arrêt en fin de production.** `cell_plc` reste au repos (colonne orange) une fois la pile vide. Pour un essai en
 batch qui se termine seul : `CELL_PLC_QUIT=1 webots --batch ...` (code de sortie 1 si défaut).
+
+## Tour 3
+
+**14. À inscrire dans `CLAUDE.md` (interfaces).** Canal 1 : `{"cmd": "reset"}` (le robot abandonne le job, coupe le
+vide et rentre à l'origine en rejouant à l'envers le trajet effectué) ; canal 2 : `{"evt": "reset_done"}`.
+
+**15. Pour le README (agent B).** Après un défaut : corriger la cause, touche **A** (acquitter), puis **R**
+(redémarrer), vue 3D active. R est refusé sans A. Le flan en cours est retiré de la cellule, la production reprend avec
+le suivant.
+
+**16. Presse sans commande d'arrêt (agent A).** Sur défaut, l'automate bloque le robot mais une course de pliage déjà
+lancée se termine. Pour un arrêt réaliste il faudrait `{"cmd": "stop"}` côté presse.
+
+**17. `worlds/test_production.wbt` et `worlds/test_fault_*.wbt`** sont des essais régénérables
+(`python3 controllers/test_fault/test_fault.py --write-worlds`) : à exclure du commit si tu préfères.
