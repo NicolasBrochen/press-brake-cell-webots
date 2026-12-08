@@ -1,5 +1,8 @@
 # Rapport agent A, mission A2 — presse : décisions appliquées
 
+**Tour 3 : fait** (balayages relancés et chiffrés ci-dessous ; ils ont écrit leurs maillages hors du projet, identiques
+octet pour octet à `protos/meshes/amada/`. Boîtes de collision et production : `report_A3.md`.)
+
 Les deux décisions sont appliquées : poinçon raccourci de 150 à **110 mm** et machine posée au sol
 (`DIE_TOP_Z = 1.0925`). Le PROTO et les maillages ont été reconvertis depuis le STEP. Pour C : la presse a changé,
 la revalidation peut commencer. Ce rapport complète `report_A.md` et remplace ses cotes.
@@ -12,7 +15,9 @@ Entrées : `layout.py` du maître (`DIE_TOP_Z` 1,0925, `RAM_OPEN` 0,105), `bendi
 - `--ram-top` (relancé au tour 3, le premier balayage ayant été interrompu avant la fin) : **ouverture propre maximale
   111,1 mm** (course propre de 62,5 mm au-dessus de la pose CAO). Premier contact à 111,4 mm : coulisseau contre les
   bagues des deux vérins. `RAM_OPEN` + 5 mm = 110 mm : **dégagé**, avec 1,1 mm de marge.
-- `--check` : SWEEP_CHECK
+- `--check` : 47 poses (états autorisés par le contrôleur), **2 paires en collision, 0 réelle** : les deux tiges de
+  vérin contre leur corps (115 000 mm³ chacune à `ram` = 105 mm), artefact de modélisation interne au vérin (corps sans
+  alésage assez profond). Aucune autre paire : ni coulisseau contre vérins ou capots, ni butée contre bâti ou poinçon.
 - Pieds au sol : écart 0,0 mm (vérifié par le test), boîte englobante du bâti à partir de z = 0,000.
 - `python3 controllers/press_brake/check_clearance.py` : 0 croisement sur les deux plis et à la remontée. Coulisseau
   CAO au plus près à 41 mm de la tôle (pli 2 ; 50 mm avec l'ancien poinçon).
@@ -52,7 +57,7 @@ Entrées : `layout.py` du maître (`DIE_TOP_Z` 1,0925, `RAM_OPEN` 0,105), `bendi
   de valider la trajectoire réelle.
 - La marge sur la limite CAO est faible : environ 1 mm au-delà des 5 mm demandés. `RAM_OPEN` ne peut pas augmenter sans
   raccourcir encore le poinçon (1 mm pour 1 mm).
-- Toujours aucun `boundingObject` sur le coulisseau, le poinçon et la butée.
+- Boîtes de collision sur le coulisseau, le poinçon et la butée ajoutées au tour 3 (`report_A3.md`).
 
 ## Points ouverts
 - Agent C : rejouer `check_reach.py` et `test_robot.wbt` avec ce PROTO.

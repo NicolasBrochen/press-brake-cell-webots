@@ -14,6 +14,7 @@ itself is not touched) and then the operator:
     contact        an obstacle appears on the path of the gripper
     late_bend      the second `bend` of press_error, but in the middle of the second stroke (arm following the sheet)
     late_contact   an obstacle above the pallet: the arm retraces the whole cycle to get home
+    counted        an obstacle appears once the first part is released: it is finished, the restart must count it
 Checked for each: `hold` sent and the arm still, tower red, no further job, R refused before A, tower orange after A,
 and after R one complete part produced from the right blank without any contact. Exit status 0 / 1.
 """
@@ -30,21 +31,24 @@ for _d in ("controllers/robot", "controllers/common", "tools"):
 import cell_poses as C                          # noqa: E402
 import layout as L                              # noqa: E402
 
-CASES = {          # case: (blank used by the production after the restart, blank taken out of the cell or None)
-    "robot_error": ("SHEET_4", "SHEET_5"),
-    "press_error": ("SHEET_4", "SHEET_5"),
-    "job_timeout": ("SHEET_4", "SHEET_5"),
-    "start_timeout": ("SHEET_5", None),
-    "misplaced": ("SHEET_5", None),
-    "missing": ("SHEET_5", None),
-    "contact": ("SHEET_5", None),
-    "late_bend": ("SHEET_4", "SHEET_5"),
-    "late_contact": ("SHEET_4", "SHEET_5"),
+CASES = {          # case: (blank used by the production after the restart, blank taken out of the cell, its pallet slot)
+    "robot_error": ("SHEET_4", "SHEET_5", 0),
+    "press_error": ("SHEET_4", "SHEET_5", 0),
+    "job_timeout": ("SHEET_4", "SHEET_5", 0),
+    "start_timeout": ("SHEET_5", None, 0),
+    "misplaced": ("SHEET_5", None, 0),
+    "missing": ("SHEET_5", None, 0),
+    "contact": ("SHEET_5", None, 0),
+    "late_bend": ("SHEET_4", "SHEET_5", 0),
+    "late_contact": ("SHEET_4", "SHEET_5", 0),
+    "counted": ("SHEET_4", None, 1),         # SHEET_5 is already in slot 0 when the fault comes
 }
 JOBS_PER_PART = 7
 OBSTACLE_AT = {                  # contact: where the gripper comes to take the top blank / to put down the first part
     "contact": (L.STACK[0], L.STACK[1], L.STACK[2] + 0.22),
     "late_contact": tuple(C.tcp_on(C.pallet_sheet(0), C.GRIP_B1)[i][3] + (0.0, 0.0, 0.33)[i] for i in range(3)),
+    # above the wrist at the release (it must not appear inside the arm): met while lifting off
+    "counted": tuple(C.tcp_on(C.pallet_sheet(0), C.GRIP_B1)[i][3] + (0.0, 0.0, 0.42)[i] for i in range(3)),
 }
 
 
@@ -65,7 +69,7 @@ def write_worlds():
             j = text.index("\n", i)
             dx = 0.02 if case == "misplaced" else 0.40
             text = text[:i] + "%.7g %.7g %.7g" % (T[0][3] + dx, T[1][3], T[2][3]) + text[j:]
-        if case.endswith("contact"):
+        if case in OBSTACLE_AT:
             text += ('DEF OBSTACLE Solid { translation 0 0 -3 name "obstacle" children [ Shape { appearance '
                      'PBRAppearance { baseColor 0.9 0.2 0.1 } geometry Box { size 0.1 0.1 0.1 } } ] '
                      'boundingObject Box { size 0.1 0.1 0.1 } }\n')
@@ -197,12 +201,19 @@ class Tester:
                 self.tx[1].send(json.dumps({"cmd": "hold"}))
                 self.log("saboteur: stray hold sent to the robot")
             self.once(lambda: self.sent(1, cmd="job", id=2), freeze, delay=1.0)
-        elif self.case.endswith("contact"):
+        elif self.case in OBSTACLE_AT:
             def drop():
                 self.sup.getFromDef("OBSTACLE").getField("translation").setSFVec3f(list(OBSTACLE_AT[self.case]))
                 self.log("saboteur: obstacle on the path of the gripper")
             job = 1 if self.case == "contact" else JOBS_PER_PART         # load / deposit of the first part
-            self.once(lambda: self.sent(1, cmd="job", id=job), drop)
+
+            def trigger():
+                started = [t for t, c, m in self.messages if c == 1 and m.get("cmd") == "job" and m.get("id") == job]
+                if not started:
+                    return False
+                return self.case != "counted" or bool(self.sent(2, since=started[0], evt="released"))
+
+            self.once(trigger, drop)
         elif self.case == "late_bend":
             def double():
                 self.tx[3].send(json.dumps(self.sent(3, cmd="bend", k=1)[0]))
@@ -215,7 +226,7 @@ class Tester:
             T = C.stack_sheet(5)
             self.sheet("SHEET_5").getField("translation").setSFVec3f([T[0][3], T[1][3], T[2][3]])
             self.log("operator: top blank put back on the stack")
-        elif self.case.endswith("contact"):
+        elif self.case in OBSTACLE_AT:
             self.sup.getFromDef("OBSTACLE").getField("translation").setSFVec3f([0, 0, -3])
             self.log("operator: obstacle removed")
         elif self.case == "start_timeout":
@@ -225,7 +236,7 @@ class Tester:
 
     # ------------------------------------------------------------ scenario
     def run(self):
-        good, removed = CASES[self.case]
+        good, removed, slot_index = CASES[self.case]
         self.sabotage()
         self.wait(lambda: self.lamp() == "red", 200.0, "the red lamp")
         t_fault = self.sup.getTime()
@@ -268,11 +279,15 @@ class Tester:
         node = self.sheet(good)
         field = node.getField("bendAngles")
         angles = [math.degrees(field.getMFFloat(i)) for i in range(2)]
-        slot = C.pallet_sheet(0)
+        slot = C.pallet_sheet(slot_index)
         off = math.dist(node.getPosition(), [slot[i][3] for i in range(3)])
         self.check(all(abs(a - 90) < 0.5 for a in angles) and off < 0.005,
-                   "part made from %s in pallet slot 0 (bends %.2f / %.2f deg, %.1f mm)"
-                   % (good, angles[0], angles[1], off * 1e3))
+                   "part made from %s in pallet slot %d (bends %.2f / %.2f deg, %.1f mm)"
+                   % (good, slot_index, angles[0], angles[1], off * 1e3))
+        if self.case == "counted":
+            first, slot0 = self.sheet("SHEET_5").getPosition(), C.pallet_sheet(0)
+            kept = math.dist(first, [slot0[i][3] for i in range(3)])
+            self.check(kept < 0.005, "SHEET_5, finished before the fault, still in slot 0 (%.1f mm)" % (kept * 1e3))
         self.check(self.contacts == 0, "no contact on the way home nor in the following production (%d)" % self.contacts)
 
 
