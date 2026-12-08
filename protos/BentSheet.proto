@@ -1,0 +1,130 @@
+#VRML_SIM R2025a utf8
+# template language: javascript
+# Sheet-metal blank folding along lines parallel to its x axis: one panel per flat zone, linked by HingeJoints, with
+# the air-bent radius drawn between them. Same kinematics as controllers/common/bending.py (panel_transform).
+#
+# Origin: centre of the central panel (the web), at mid-thickness. x along the bend lines, y across them, +z towards
+# the inside of the U (positive bend angles fold the flanges towards +z). Flat sheet resting on a table of height h:
+# translation z = h + thickness / 2.
+# bends:      bend line positions on the flat blank, from its -y edge, increasing.
+# bendAngles: bend angle (deflection) of each line, rad, 0 = flat, clamped to [0, 3.1]; NOT the interior angle.
+# Internal DEFs (supervisor: getFromProtoDef): PANEL_0..n (towards +y; frame = material centre of the nominal panel,
+# identity when flat), HINGE_0..n-1, ARC_0..n-1 (bend radius mesh, only present while that bend angle > 0).
+# Changing bendAngles regenerates the node: get the PANEL_i / ARC_j handles again afterwards (the handle of the
+# sheet itself and of its fields stays valid).
+# No Physics: the sheet only moves when a supervisor moves it. collision TRUE adds a static boundingObject.
+
+PROTO BentSheet [
+  field SFVec3f    translation   0 0 0
+  field SFRotation rotation      0 0 1 0
+  field SFString   name          "sheet"
+  field SFFloat    length        0.4              # along x (bend lines)
+  field SFFloat    width         0.3              # flat blank, along y (defaults: copy of layout.py, tested)
+  field SFFloat    thickness     0.002
+  field MFFloat    bends         [0.06, 0.24]
+  field MFFloat    bendAngles    [0, 0]
+  field SFFloat    insideRadius  0.00256          # air-formed radius (0.16 x V16)
+  field SFFloat    kFactor       0.33
+  field SFColor    color         0.62 0.64 0.66   # galvanized steel
+  field SFBool     collision     FALSE
+]
+{
+  %<
+    const L = fields.length.value, W = fields.width.value, T = fields.thickness.value;
+    const ri = fields.insideRadius.value, K = fields.kFactor.value, rm = ri + T / 2;
+    const bends = fields.bends.value, given = fields.bendAngles.value, c = fields.color.value;
+    const n = bends.length;
+    const th = [], ba = [];
+    for (let j = 0; j < n; j++) {
+      th.push(Math.min(Math.max(j < given.length ? given[j] : 0, 0), 3.1));
+      ba.push(th[j] * (ri + K * T));
+    }
+    const edges = [-W / 2];
+    for (let j = 0; j < n; j++)
+      edges.push(bends[j] - W / 2);
+    edges.push(W / 2);
+    const root = Math.floor(n / 2);
+    const mid = (i) => (edges[i] + edges[i + 1]) / 2;
+    const f = (v) => (Math.abs(v) < 1e-10 ? 0 : Number(v.toFixed(10)));
+    const app = 'appearance PBRAppearance { baseColor ' + c.r + ' ' + c.g + ' ' + c.b +
+                ' roughness 0.42 metalness 0.85 }';
+
+    // flat zone of panel i, in the panel frame: [centre along y, length]
+    function flat(i) {
+      const y0 = edges[i] + (i > 0 ? ba[i - 1] / 2 : 0);
+      const y1 = edges[i + 1] - (i < n ? ba[i] / 2 : 0);
+      return [(y0 + y1) / 2 - mid(i), Math.max(y1 - y0, 0.0001)];
+    }
+
+    // bend radius of line j, drawn in the frame of the parent panel p (step = +1 child towards +y, -1 towards -y)
+    function arc(j, p, step) {
+      if (th[j] < 1e-4)
+        return '';
+      const cy = edges[j + 1] - step * ba[j] / 2 - mid(p), cz = rm;
+      const N = Math.max(2, Math.ceil(th[j] / 0.15));
+      const pts = [], idx = [];
+      for (let k = 0; k <= N; k++) {
+        const a = th[j] * k / N;
+        for (const r of [ri + T, ri])  // outer (bottom face), inner (top face)
+          for (const x of [-L / 2, L / 2])
+            pts.push(f(x) + ' ' + f(cy + step * r * Math.sin(a)) + ' ' + f(cz - r * Math.cos(a)));
+      }
+      // per ring: 0 outer -x, 1 outer +x, 2 inner -x, 3 inner +x
+      function face(v) {
+        if (step < 0)
+          v.reverse();
+        idx.push(v.join(' ') + ' -1');
+      }
+      for (let k = 0; k < N; k++) {
+        const a = 4 * k, b = 4 * (k + 1);
+        face([a + 0, b + 0, b + 1, a + 1]);  // outer
+        face([a + 2, a + 3, b + 3, b + 2]);  // inner
+        face([a + 0, a + 2, b + 2, b + 0]);  // end x = -L/2
+        face([a + 1, b + 1, b + 3, a + 3]);  // end x = +L/2
+      }
+      face([0, 1, 3, 2]);
+      face([4 * N + 0, 4 * N + 2, 4 * N + 3, 4 * N + 1]);
+      return 'Shape { ' + app + ' geometry DEF ARC_' + j + ' IndexedFaceSet { coord Coordinate { point [ ' +
+             pts.join(', ') + ' ] } coordIndex [ ' + idx.join(' ') + ' ] creaseAngle 0.6 } }';
+    }
+
+    // joint and child panel c = p + step, expressed in the frame of the parent panel p
+    function joint(p, step) {
+      const child = p + step;
+      if (child < 0 || child > n)
+        return '';
+      const j = step > 0 ? p : child;
+      const a = step * th[j];
+      const cy = edges[j + 1] - step * ba[j] / 2 - mid(p);
+      const dy = mid(child) - (edges[j + 1] + step * ba[j] / 2), dz = -rm;
+      const ty = cy + Math.cos(a) * dy - Math.sin(a) * dz;
+      const tz = rm + Math.sin(a) * dy + Math.cos(a) * dz;
+      return arc(j, p, step) +
+        ' DEF HINGE_' + j + ' HingeJoint { jointParameters HingeJointParameters { position ' + f(a) +
+        ' axis 1 0 0 anchor 0 ' + f(cy) + ' ' + f(rm) + ' } endPoint ' +
+        panel(child, [step], ' translation 0 ' + f(ty) + ' ' + f(tz) + ' rotation 1 0 0 ' + f(a)) + ' }';
+    }
+
+    function panel(i, steps, pose) {
+      const fl = flat(i);
+      let s = 'DEF PANEL_' + i + ' Solid {' + pose + ' name "panel ' + i + '" children [ ' +
+              'Pose { translation 0 ' + f(fl[0]) + ' 0 children [ Shape { ' + app + ' geometry Box { size ' +
+              f(L) + ' ' + f(fl[1]) + ' ' + f(T) + ' } } ] } ';
+      for (const step of steps)
+        s += joint(i, step) + ' ';
+      s += ']';
+      if (fields.collision.value)
+        s += ' boundingObject Pose { translation 0 ' + f(fl[0]) + ' 0 children [ Box { size ' + f(L) + ' ' +
+             f(fl[1]) + ' ' + f(T) + ' } ] }';
+      return s + ' }';
+    }
+  >%
+  Solid {
+    translation IS translation
+    rotation IS rotation
+    name IS name
+    children [
+      %<= panel(root, [-1, 1], '') >%
+    ]
+  }
+}

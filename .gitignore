@@ -1,0 +1,8 @@
+__pycache__/
+*.log
+worlds/.*
+cad/
+controllers/mcp_bridge/
+controllers/mcp_robot/
+protos/meshes/amada/
+protos/meshes/onrobot_vgp20/

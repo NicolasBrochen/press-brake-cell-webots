@@ -1,0 +1,51 @@
+#VRML_SIM R2025a utf8
+# Test world of the press brake (agent A). Run:
+#   webots --batch --mode=fast --no-rendering --stdout --stderr worlds/test_press.wbt
+# The PRESS translation is (PRESS_X, PRESS_BEND_Y, 0) from layout.py; the test supervisor checks it.
+
+EXTERNPROTO "../protos/PressBrake.proto"
+
+WorldInfo {
+  basicTimeStep 16
+}
+Viewpoint {
+  orientation -0.1652 0.0829 0.9828 2.225
+  position 1.9 -1.5 2.2
+}
+Background {
+  skyColor [ 0.72 0.76 0.8 ]
+}
+DirectionalLight {
+  direction 0.3 0.6 -0.75
+  intensity 2.2
+  ambientIntensity 0.9
+}
+Solid {
+  name "floor"
+  children [
+    Shape {
+      appearance PBRAppearance { baseColor 0.45 0.45 0.46 roughness 0.9 metalness 0 }
+      geometry Plane { size 6 6 }
+    }
+  ]
+}
+DEF PRESS PressBrake {
+  translation 0 1.05 0
+}
+# small body moved by the test supervisor into the collision boxes of the press
+DEF PROBE Solid {
+  translation 0 -2 3
+  name "probe"
+  boundingObject Sphere { radius 0.004 }
+  physics Physics {}
+}
+Robot {
+  name "press tester"
+  controller "test_press"
+  supervisor TRUE
+  children [
+    Emitter { name "tx" channel 3 }
+    Receiver { name "rx" channel 4 }
+    Receiver { name "ram_rx" channel 5 }
+  ]
+}
