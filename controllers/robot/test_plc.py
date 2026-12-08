@@ -58,7 +58,7 @@ def world_text():
     bx, by, bz = L.ROBOT_BASE
     body = _box("pedestal", (0.30, 0.30, bz - 0.005), (bx, by, (bz - 0.005) / 2), dark, collide=False)
     sx, sy, sz = L.STACK
-    body += _box("stack table", (0.50, 0.40, 0.03), (sx, sy, sz - 0.015), steel)
+    body += _box("stack table", (0.50, 0.45, 0.03), (sx, sy, sz - 0.015), steel)
     body += _box("stack table leg", (0.08, 0.08, sz - 0.03), (sx, sy, (sz - 0.03) / 2), dark)
     # centring station: four pads, each carried from outside by a bracket and a thin post (open in the middle)
     frame, yaw = C.station_frame(), C.STATION[3]
@@ -81,14 +81,16 @@ def world_text():
     out.append(body.rstrip())
     out.append("DEF PRESS PressBrake {\n  translation %g %g 0\n}" % (L.PRESS_X, L.PRESS_BEND_Y))
     out.append("DEF SHEET BentSheet {\n  translation %.6g %.6g %.6g\n  rotation %.6g %.6g %.6g %.8g\n"
-               "  length %g\n  width %g\n  thickness %g\n  bends [ %s ]\n  collision TRUE\n}"
+               "  length %g\n  width %g\n  thickness %g\n  bends [ %s ]\n  bendDirs [ %s ]\n  collision TRUE\n}"
                % ((sheet[0][3], sheet[1][3], sheet[2][3]) + tuple(sr)
-                  + (L.SHEET_L, L.SHEET_W, L.SHEET_T, ", ".join("%g" % v for v in bending.bend_lines()))))
+                  + (L.SHEET_L, L.SHEET_W, L.SHEET_T, ", ".join("%g" % v for v in bending.bend_lines()),
+                     ", ".join("%d" % d for d in bending.bend_dirs()))))
     out.append("""DEF ARM UR20Cad {
   translation %g %g %g
   rotation 0 0 1 %g
   name "ur20"
   controller "robot"
+  controllerArgs [ "--part=%s" ]
   supervisor TRUE
   toolSlot [
     SheetVacuumGripper { }
@@ -96,11 +98,11 @@ def world_text():
     Emitter { name "robot_tx" channel 2 }
     Receiver { name "ram_rx" channel 5 }
   ]
-}""" % (bx, by, bz, L.ROBOT_YAW))
+}""" % (bx, by, bz, L.ROBOT_YAW, L.PART))
     out.append("""Robot {
   name "test plc"
   controller "robot"
-  controllerArgs [ "--test-plc" ]
+  controllerArgs [ "--test-plc" "--part=%s" ]
   supervisor TRUE
   children [
     Emitter { name "robot_cmd" channel 1 }
@@ -108,12 +110,12 @@ def world_text():
     Emitter { name "press_cmd" channel 3 }
     Receiver { name "press_evt" channel 4 }
   ]
-}""")
+}""" % L.PART)
     return "\n".join(out) + "\n"
 
 
 def write_world():
-    path = os.path.join(ROOT, "worlds", "test_robot.wbt")
+    path = os.path.join(ROOT, "worlds", "test_robot%s.wbt" % ("" if L.PART == "U" else "_" + L.PART))
     with open(path, "w") as fh:
         fh.write(world_text())
     print("wrote", path)
@@ -311,17 +313,17 @@ class TestPLC:
                    "blank set down on the centring station with the stack error (%.1f mm, %.2f deg), then re-seated"
                    % (picked[0] if picked else (0, 0)))
         self.run_job("follow away from the die", [{"t": "follow", "bend": 0}], expect_error="follow")
-        for k in (0, 1):
-            self.backgauge(k)
-            self.run_job("present%d" % k, C.job_present(k), on_following=self.bend_with_press)
-            angles = self.sheet.getField("bendAngles")
-            got = [round(math.degrees(angles.getMFFloat(i)), 2) for i in range(2)]
-            self.check(abs(got[k] - 90) < 0.2, "SHEET.bendAngles after bend %d: %s deg" % (k, got))
-            self.wait(lambda m: m.get("evt") == "open", "press open", store=self.press_events)
-            self.run_job("retract%d" % k, C.job_retract(k))
-            if k == 0:
-                self.run_job("regrip", C.job_regrip())
-        self.run_job("deposit", C.job_deposit(0))
+        for name, steps in C.cycle()[1:]:                     # load is done above
+            if name.startswith("present"):
+                k = int(name[-1])
+                self.backgauge(k)
+                self.run_job(name, steps, on_following=self.bend_with_press)
+                angles = self.sheet.getField("bendAngles")
+                got = [round(math.degrees(angles.getMFFloat(i)), 2) for i in range(2)]
+                self.check(abs(got[k] - 90) < 0.2, "SHEET.bendAngles after bend %d: %s deg" % (k, got))
+                self.wait(lambda m: m.get("evt") == "open", "press open", store=self.press_events)
+            else:
+                self.run_job(name, steps)
         mm, deg = self.sheet_error(C.pallet_sheet(0))
         self.check(mm < 3.0 and deg < 0.5, "part on the pallet slot 0 within %.2f mm / %.2f deg" % (mm, deg))
         self.check(self.max_tcp_node_err[0] < 0.2 and self.max_tcp_node_err[1] < 2.0,

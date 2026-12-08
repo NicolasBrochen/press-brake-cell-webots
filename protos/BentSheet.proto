@@ -4,10 +4,12 @@
 # the air-bent radius drawn between them. Same kinematics as controllers/common/bending.py (panel_transform).
 #
 # Origin: centre of the central panel (the web), at mid-thickness. x along the bend lines, y across them, +z towards
-# the inside of the U (positive bend angles fold the flanges towards +z). Flat sheet resting on a table of height h:
+# the side where a bendDirs +1 flange folds (U: inside of the channel). Flat sheet resting on a table of height h:
 # translation z = h + thickness / 2.
 # bends:      bend line positions on the flat blank, from its -y edge, increasing.
 # bendAngles: bend angle (deflection) of each line, rad, 0 = flat, clamped to [0, 3.1]; NOT the interior angle.
+#             Never negative: the side is given by bendDirs.
+# bendDirs:   per line, +1 the outer panel folds towards +z, -1 towards -z (U: [1, 1], Z: [1, -1]).
 # Internal DEFs (supervisor: getFromProtoDef): PANEL_0..n (towards +y; frame = material centre of the nominal panel,
 # identity when flat), HINGE_0..n-1, ARC_0..n-1 (bend radius mesh, only present while that bend angle > 0).
 # Changing bendAngles regenerates the node: get the PANEL_i / ARC_j handles again afterwards (the handle of the
@@ -23,6 +25,7 @@ PROTO BentSheet [
   field SFFloat    thickness     0.002
   field MFFloat    bends         [0.06, 0.24]
   field MFFloat    bendAngles    [0, 0]
+  field MFInt32    bendDirs      [1, 1]
   field SFFloat    insideRadius  0.00256          # air-formed radius (0.16 x V16)
   field SFFloat    kFactor       0.33
   field SFColor    color         0.62 0.64 0.66   # galvanized steel
@@ -34,8 +37,9 @@ PROTO BentSheet [
     const ri = fields.insideRadius.value, K = fields.kFactor.value, rm = ri + T / 2;
     const bends = fields.bends.value, given = fields.bendAngles.value, c = fields.color.value;
     const n = bends.length;
-    const th = [], ba = [];
+    const th = [], ba = [], dir = [];
     for (let j = 0; j < n; j++) {
+      dir.push(j < fields.bendDirs.value.length && fields.bendDirs.value[j] < 0 ? -1 : 1);
       th.push(Math.min(Math.max(j < given.length ? given[j] : 0, 0), 3.1));
       ba.push(th[j] * (ri + K * T));
     }
@@ -60,18 +64,18 @@ PROTO BentSheet [
     function arc(j, p, step) {
       if (th[j] < 1e-4)
         return '';
-      const cy = edges[j + 1] - step * ba[j] / 2 - mid(p), cz = rm;
+      const cy = edges[j + 1] - step * ba[j] / 2 - mid(p), d = dir[j];
       const N = Math.max(2, Math.ceil(th[j] / 0.15));
       const pts = [], idx = [];
       for (let k = 0; k <= N; k++) {
         const a = th[j] * k / N;
-        for (const r of [ri + T, ri])  // outer (bottom face), inner (top face)
+        for (const r of [ri + T, ri])  // outer then inner face of the bend (outer = bottom face for dir +1)
           for (const x of [-L / 2, L / 2])
-            pts.push(f(x) + ' ' + f(cy + step * r * Math.sin(a)) + ' ' + f(cz - r * Math.cos(a)));
+            pts.push(f(x) + ' ' + f(cy + step * r * Math.sin(a)) + ' ' + f(d * (rm - r * Math.cos(a))));
       }
       // per ring: 0 outer -x, 1 outer +x, 2 inner -x, 3 inner +x
       function face(v) {
-        if (step < 0)
+        if (step * d < 0)  // each mirroring flips the winding
           v.reverse();
         idx.push(v.join(' ') + ' -1');
       }
@@ -94,14 +98,14 @@ PROTO BentSheet [
       if (child < 0 || child > n)
         return '';
       const j = step > 0 ? p : child;
-      const a = step * th[j];
+      const a = step * dir[j] * th[j], cz = dir[j] * rm;
       const cy = edges[j + 1] - step * ba[j] / 2 - mid(p);
-      const dy = mid(child) - (edges[j + 1] + step * ba[j] / 2), dz = -rm;
+      const dy = mid(child) - (edges[j + 1] + step * ba[j] / 2), dz = -cz;
       const ty = cy + Math.cos(a) * dy - Math.sin(a) * dz;
-      const tz = rm + Math.sin(a) * dy + Math.cos(a) * dz;
+      const tz = cz + Math.sin(a) * dy + Math.cos(a) * dz;
       return arc(j, p, step) +
         ' DEF HINGE_' + j + ' HingeJoint { jointParameters HingeJointParameters { position ' + f(a) +
-        ' axis 1 0 0 anchor 0 ' + f(cy) + ' ' + f(rm) + ' } endPoint ' +
+        ' axis 1 0 0 anchor 0 ' + f(cy) + ' ' + f(cz) + ' } endPoint ' +
         panel(child, [step], ' translation 0 ' + f(ty) + ' ' + f(tz) + ' rotation 1 0 0 ' + f(a)) + ' }';
     }
 

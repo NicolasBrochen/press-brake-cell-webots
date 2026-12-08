@@ -1,130 +1,186 @@
-# Cellule de pliage robotisée (Webots R2025a)
+# Robotised press-brake bending cell (Webots R2025a)
 
-Un robot UR20 équipé d'un préhenseur à ventouses OnRobot VGP20 alimente une presse plieuse Amada 100 t / 3 m : il
-prend des flans d'acier de 400 x 300 x 2 mm (1,9 kg) sur une pile, accompagne la tôle pendant chaque pli et dépose
-sur une palette des profilés en U (extérieur : fond 184 mm, ailes 62 mm).
+*[Version française](README.fr.md)*
 
-> **Projet privé.** Il contient des CAO de fabricants et un modèle communautaire sans licence connue : rien n'est
-> publiable sans accord. Voir [Crédits et licences](#crédits-et-licences).
+A UR20 robot with an OnRobot VGP20 vacuum gripper tends an Amada 100 t / 3 m press brake. It picks 2 mm steel blanks
+from a stack, presents them against the backgauge, **follows the sheet during each bend** and puts the finished
+profiles on a Euro pallet. The cell produces two parts: a U channel and a Z profile.
 
-## Cycle d'une pièce
+> **Third-party CAD.** The cell is built around manufacturer and community CAD models that are *not* covered by any
+> licence granted here, and the Amada and OnRobot meshes are not in the repository. Read
+> [Credits and licences](#credits-and-licences) before reusing or redistributing anything.
 
-1. Prise du flan sur la pile, par-dessus (canaux ABCD).
-2. Pose sur le poste de centrage ajouré (4 patins) ; l'automate recale le flan.
-3. Reprise par dessous (canaux BCD), mise en butée arrière, **pli 1** avec suivi de tôle.
-4. Retour au poste de centrage, le préhenseur change de côté (canaux CD).
-5. Mise en butée après retournement de 180°, **pli 2** avec suivi de tôle.
-6. La pièce est retournée (fond en haut) et posée sur la palette (3 colonnes x 2 rangées x 3 couches).
+## Videos
 
-Production simulée des 6 flans de la pile : **78,5 s par pièce** en moyenne (46 pièces/h), plis à 89,99°, aucun
-défaut, aucun contact du robot.
+| U channel | Z profile |
+|---|---|
+| [![One U cycle](docs/cycle_U.jpg)](docs/cycle_U.mp4) | [![One Z cycle](docs/cycle_Z.jpg)](docs/cycle_Z.mp4) |
 
-La colonne lumineuse indique : vert = production ; orange = attente, pile vide, palette pleine ou défaut acquitté ;
-rouge = défaut.
+## The two parts
 
-### Défaut et redémarrage
+Both have two 90° bends, with 60 mm flanges, in a 400 mm long blank.
 
-Défauts surveillés : erreur du robot ou de la presse, délai dépassé, flan absent ou mal placé sur la pile, contact du
-bras ou du préhenseur. Le robot est alors arrêté sur place et le message s'affiche dans la console et la vue 3D. La
-presse n'a pas de commande d'arrêt : une course commencée se termine.
+| | `U` | `Z` |
+|---|---|---|
+| Blank | 400 x 300 x 2 mm, 1.9 kg | 400 x 395 x 2 mm, 2.5 kg |
+| Flanges | both on the same side | on opposite sides |
+| Outer section (web x height) | 184 x 62 mm | 279 x 122 mm |
+| World | `worlds/bending_cell.wbt` | `worlds/bending_cell_Z.wbt` |
+| Simulated cycle time (mean of 6 parts) | 78.5 s (46 parts/h) | 85.3 s (42 parts/h) |
+| Pallet pattern | 3 columns x 2 rows x 3 layers = 18 | 2 columns x 2 rows x 3 layers = 12 |
 
-Cliquer dans la vue 3D, corriger la cause, puis **A** (acquitter) et **R** (redémarrer). R est refusé avant A. Le flan
-en cours est retiré de la cellule (sauf s'il est intact sur la pile ou déjà posé sur la palette), le robot revient en
-position de repos et la production reprend avec le flan suivant.
+Both productions of 6 blanks ran with bends at 89.99°, no fault and no contact of the robot.
 
-## Prérequis
+The Z web is wide (275 mm between bend lines) so that the gripper, and the wrist under it, can hold the web from below
+at the second bend, between the die, the press table and the first flange hanging down.
 
-- Webots R2025a et Python 3 (les contrôleurs n'utilisent que la bibliothèque standard).
-- [`uv`](https://docs.astral.sh/uv/) pour les tests, les vérifications hors ligne et les conversions de CAO.
-- Les maillages Amada et OnRobot **ne sont pas dans git**. Sans eux le monde ne se charge pas : placer les STEP dans
-  `cad/amada/` et `cad/onrobot/`, puis lancer les conversions ci-dessous.
-- Sous WSL, pour `tools/run_windows.sh` : Webots et Python installés côté Windows.
+The part catalogue is `PARTS` in `controllers/common/layout.py` and the blank width of each part is `PART_BLANK_W`.
+Tools and tests select the part with the environment variable `BENDING_PART` (`U` by default). The Z world carries its
+own part (`controllerArgs "--part=Z"`), read by the robot and the PLC; the PLC stops with a fault if the blanks of the
+world do not match.
 
-## Lancer la cellule
+## Cycle
+
+**U channel**
+
+1. Pick the blank from the stack from above (vacuum channels ABCD).
+2. Put it on the open centring station (4 pads); the PLC re-seats it.
+3. Take it again from below (BCD), push it against the backgauge, **bend 1** with sheet following.
+4. Back to the centring station; the gripper moves to the other side (CD).
+5. Present it after a 180° turn, **bend 2** with sheet following.
+6. Turn the part over (web up) and put it on the pallet.
+
+**Z profile**
+
+1. Same as the U up to the end of **bend 1**.
+2. Put the part on the centring station, flange up, and take the web **from above** (ABCD).
+3. Turn it over on the way to the press: the same grip is now underneath. **Bend 2** with sheet following.
+4. Turn it over again and put it on the pallet.
+
+The signal tower shows: green = producing; orange = waiting, stack empty, pallet full or fault acknowledged;
+red = fault.
+
+### Faults and restart
+
+Monitored faults: robot or press error, timeout, blank missing or misplaced on the stack, blanks of the wrong part,
+contact of the arm or gripper with the cell. The robot is then stopped where it is and the message appears in the
+console and in the 3D view. The press has no stop command: a stroke already started is completed.
+
+Click in the 3D view, fix the cause, then press **A** (acknowledge) and **R** (restart). R is refused before A. The
+part in process is taken out of the cell (unless it is untouched on the stack or already on the pallet), the robot goes
+back home and production continues with the next blank. Faults and restart have been exercised on the U only.
+
+## Requirements
+
+- Webots R2025a and Python 3 (the controllers only use the standard library).
+- [`uv`](https://docs.astral.sh/uv/) for the tests, the offline checks and the CAD conversions.
+- The two STEP files below, to regenerate the meshes that are not in git.
+- Under WSL, for `tools/run_windows.sh`: Webots and Python installed on Windows.
+
+### Regenerate the missing meshes (required once)
+
+The Amada and OnRobot meshes are excluded from git. Without them the cell worlds do not load (only the bending tests
+and `worlds/test_sheet.wbt` work). Get the STEP files yourself, under their own terms:
+
+- `cad/amada/Amada 100-3 Bending Machine.stp`: community model of an Amada 100-3 press brake;
+- `cad/onrobot/315_vgp20_tool.step`: VGP20 model from OnRobot.
 
 ```bash
-webots worlds/bending_cell.wbt                 # Linux, avec fenêtre
-tools/run_windows.sh                           # depuis WSL : Webots Windows, temps réel
-tools/run_windows.sh --batch                   # idem sans rendu ; échoue sur tout défaut ou contact
-CELL_PLC_QUIT=1 webots --batch --mode=fast --no-rendering --stdout --stderr worlds/bending_cell.wbt
-```
-
-`CELL_PLC_QUIT=1` ferme Webots à la fin de la production ou au premier défaut (code 0 sans défaut, 1 sinon).
-
-`tools/run_windows.sh` recopie le projet dans `%LOCALAPPDATA%\Temp\plieuse-build` avant chaque lancement : ce qui est
-modifié dans cette copie est perdu.
-
-## Générer
-
-```bash
-python3 tools/gen_world.py                     # worlds/bending_cell.wbt (--no-plc : sans automate)
-
-# presse : conversion complète depuis le STEP, puis PROTO seul après un changement de cotes
 uv run --no-project --python 3.12 --with cadquery-ocp python -I tools/amada_to_meshes.py \
     "cad/amada/Amada 100-3 Bending Machine.stp" protos/meshes/amada --proto protos/PressBrake.proto
-python3 tools/amada_to_meshes.py - protos/meshes/amada --proto protos/PressBrake.proto --from-json
 
-# préhenseur
 uv run --no-project --python 3.12 --with cadquery-ocp --with numpy --with fast-simplification \
     python -I tools/onrobot_vgp20_to_meshes.py cad/onrobot/315_vgp20_tool.step
 ```
 
-Les fichiers générés (`bending_cell.wbt`, `PressBrake.proto`, `SheetVacuumGripper.proto`) ne se modifient pas à la
-main.
-
-## Vérifier
+## Run the cell
 
 ```bash
-uv run --no-project --with pytest pytest tests/test_bending.py -q       # géométrie du pliage
-python3 controllers/robot/ur20_kin.py                                   # cinématique UR20
-python3 controllers/press_brake/check_clearance.py                      # tôle contre outillage
-uv run --no-project --with numpy --with scipy tools/check_reach.py      # trajectoires, dégagements
-webots --batch --mode=fast --no-rendering --stdout --stderr worlds/test_sheet.wbt   # ou test_press, test_robot
+webots worlds/bending_cell.wbt                 # U, Linux, with window
+webots worlds/bending_cell_Z.wbt               # Z
+CELL_PLC_QUIT=1 webots --batch --mode=fast --no-rendering --stdout --stderr worlds/bending_cell.wbt
 ```
 
-Après tout changement de `layout.py`, de la presse ou des postes : régénérer, puis relancer `check_reach.py` et la
-production sans rendu.
+`CELL_PLC_QUIT=1` closes Webots at the end of the production or at the first fault (exit status 0 without fault, 1
+otherwise).
 
-## Fichiers
+From WSL with Webots for Windows:
 
-| Chemin | Rôle |
+```bash
+tools/run_windows.sh                           # window, real time
+tools/run_windows.sh --batch                   # no rendering; fails on any fault or contact
+BENDING_PART=Z tools/run_windows.sh            # Z profile
+```
+
+The script copies the project to `%LOCALAPPDATA%\Temp\plieuse-build` (`plieuse-build-Z` for the Z) before each run:
+changes made in that copy are lost.
+
+## Generate
+
+```bash
+python3 tools/gen_world.py                     # worlds/bending_cell.wbt (--no-plc: without the PLC)
+BENDING_PART=Z python3 tools/gen_world.py      # worlds/bending_cell_Z.wbt: regenerate both
+
+# press PROTO only, from existing meshes, after a change of dimensions
+python3 tools/amada_to_meshes.py - protos/meshes/amada --proto protos/PressBrake.proto --from-json
+```
+
+Generated files (`bending_cell*.wbt`, `PressBrake.proto`, `SheetVacuumGripper.proto`) are not edited by hand.
+
+## Check
+
+```bash
+uv run --no-project --with pytest pytest tests/test_bending.py -q       # bending geometry, both parts
+python3 controllers/robot/ur20_kin.py                                   # UR20 kinematics
+python3 controllers/press_brake/check_clearance.py                      # sheet against the tooling
+uv run --no-project --with numpy --with scipy tools/check_reach.py      # trajectories and clearances
+webots --batch --mode=fast --no-rendering --stdout --stderr worlds/test_sheet.wbt   # or test_press, test_robot
+```
+
+Prefix `check_clearance.py` and `check_reach.py` with `BENDING_PART=Z` for the Z. After any change of `layout.py`, of
+the press or of the stations: regenerate the worlds, then run `check_reach.py` and both productions again.
+
+## Files
+
+| Path | Role |
 |---|---|
-| `controllers/common/layout.py` | **toutes les cotes de la cellule** (source unique) |
-| `controllers/common/bending.py` | pliage en l'air, flan développé, suivi de tôle |
-| `controllers/cell_plc/` | automate de production (superviseur, colonne lumineuse) |
-| `controllers/robot/` | cinématique, trajectoires, postes et jobs (`cell_poses.py`), ventouses |
-| `controllers/press_brake/` | cycle de la presse, butée arrière, cotes de l'outillage |
-| `controllers/test_press/`, `controllers/test_sheet/` | superviseurs de test |
-| `protos/` | presse, robot, préhenseur, tôle pliable (`BentSheet`), équipements d'atelier |
-| `worlds/bending_cell.wbt` | cellule complète (généré) ; `worlds/test_*.wbt` : essais |
-| `tools/` | générateur du monde, conversions de CAO, vérification des trajectoires, lancement Windows |
-| `tests/` | tests de la géométrie du pliage |
-| `docs/` | missions (`brief_*`), rapports (`report_*`), demandes entre agents (`requests_*`) |
+| `controllers/common/layout.py` | **all the dimensions of the cell** (single source) and the part catalogue |
+| `controllers/common/bending.py` | air bending, flat pattern, sheet following |
+| `controllers/cell_plc/` | production PLC (supervisor, signal tower, faults) |
+| `controllers/robot/` | kinematics, trajectories, stations and jobs (`cell_poses.py`), vacuum channels |
+| `controllers/press_brake/` | press cycle, backgauge, tooling dimensions |
+| `controllers/test_*/`, `controllers/video_recorder/` | test supervisors, video recording |
+| `protos/` | press, robot, gripper, bendable sheet (`BentSheet`), workshop equipment |
+| `worlds/` | `bending_cell*.wbt` (generated) and `test_*.wbt` |
+| `tools/` | world generator, CAD conversions, trajectory checks, Windows launcher, video recording |
+| `tests/` | tests of the bending geometry |
+| `docs/` | videos, briefs, reports and requests of the development (French originals as `*.fr.md`) |
 
-Interfaces entre contrôleurs (canaux radio, messages, DEF, conventions d'angle) : `CLAUDE.md`.
+Interfaces between controllers (radio channels, messages, DEF names, angle conventions): [`CLAUDE.md`](CLAUDE.md).
 
-## Procédé et limites de la simulation
+## Process model and limits of the simulation
 
-- Pliage en l'air, matrice V16 à 88°, poinçon R0,8 ; rayon formé 2,56 mm, facteur K 0,33, retour élastique 0,99.
-  Ces valeurs sont des ordres de grandeur d'atelier, **non mesurées** sur une machine : un pli d'essai serait
-  nécessaire pour des cotes réelles.
-- Le vide n'est pas simulé : la tôle est attachée au préhenseur par le superviseur quand les ventouses sont sur une
-  face plane. La tôle n'a pas de physique (ni gravité ni empilage réel).
-- Les poses sur la pile et la palette sont donc exactes par construction.
-- Le scrutateur laser est décoratif ; l'ensemble n'est pas une analyse de sécurité.
+- Air bending in a V16, 88° die with a R0.8 punch; formed inside radius 2.56 mm, K factor 0.33, springback factor
+  0.99. These are workshop orders of magnitude, **not measured** on a machine: real dimensions would need a test bend.
+- Vacuum is not simulated: the sheet is attached to the gripper by the supervisor when the cups lie on a flat face.
+  Holding capacity was only estimated offline.
+- The sheet has no physics (no gravity, no real stacking): its poses on the stack and the pallet are exact by
+  construction.
+- The laser scanner is decorative. Nothing here is a safety assessment.
 
-## Crédits et licences
+## Credits and licences
 
-| Élément | Origine | Conditions |
+No licence has been chosen yet for the project's own code. The third-party material below keeps the terms of its
+owners.
+
+| Item | Origin | Terms |
 |---|---|---|
-| Presse Amada 100-3 (`PressBrake.proto`, `meshes/amada`) | modèle CAO communautaire (Autodesk Inventor, 2013) ; poinçon et matrice ajoutés | **aucune licence connue** : usage privé seulement |
-| Préhenseur OnRobot VGP20 (`SheetVacuumGripper.proto`, `meshes/onrobot_vgp20`) | CAO du fabricant | ne publier ni le STEP, ni les maillages, ni le PROTO |
-| Robot UR20 (`UR20Cad.proto`, `meshes/ur20`) | STEP officiel © Universal Robots A/S ; paramètres DH officiels | conditions UR sur la documentation graphique (copie dans le dossier des maillages) |
-| Scrutateur SICK microScan3 | CAO du fabricant (SICK AG) | pas de redistribution sans accord |
-| Colonne Werma KombiSIGN 71 | export TraceParts / RS Components | pas de redistribution sans accord |
-| Armoire Rittal TS 8 | CADENAS PARTcommunity (en-tête STEP : CC BY-ND 4.0) | conditions CADENAS (copie dans le dossier des maillages) |
-| Textures et fond d'atelier | projets Webots R2025a (Cyberbotics), chargés par URL | conditions de Webots |
+| Amada 100-3 press brake (`PressBrake.proto`, `meshes/amada`) | community CAD model (Autodesk Inventor, 2013); punch and die added | **no known licence**: private use only; meshes **not in the repository** |
+| OnRobot VGP20 gripper (`SheetVacuumGripper.proto`, `meshes/onrobot_vgp20`) | manufacturer CAD | do not redistribute; meshes **not in the repository** |
+| UR20 robot (`UR20Cad.proto`, `meshes/ur20`) | official STEP © Universal Robots A/S; official DH parameters | Universal Robots terms for use of graphical documentation (copy next to the meshes) |
+| SICK microScan3 scanner | manufacturer CAD (SICK AG) | no redistribution without the owner's permission |
+| Werma KombiSIGN 71 signal tower | TraceParts / RS Components export | no redistribution without the owner's permission |
+| Rittal TS 8 enclosure | CADENAS PARTcommunity (STEP header: CC BY-ND 4.0) | CADENAS terms of use (copy next to the meshes) |
+| Workshop textures and background | Webots R2025a projects (Cyberbotics), loaded by URL | Webots terms |
 
-Les marques et logos appartiennent à leurs propriétaires. `.gitignore` n'exclut aujourd'hui que `cad/` et les
-maillages Amada et OnRobot : **avant toute publication ou tout partage du dépôt**, retirer aussi les autres CAO de
-fabricants et les PROTO dérivés, ou obtenir les accords.
+Trademarks and logos belong to their owners. The videos show these CAD models.

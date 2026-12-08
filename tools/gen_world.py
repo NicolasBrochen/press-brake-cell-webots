@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
-"""Generate worlds/bending_cell.wbt, the production world of the press-brake cell (stdlib only).
+"""Generate the production world of the press-brake cell (stdlib only), for the part layout.PART.
 
-    python3 tools/gen_world.py            # PLC robot runs controllers/cell_plc
-    python3 tools/gen_world.py --no-plc   # PLC robot with controller "<none>"
+    python3 tools/gen_world.py                   # U channel: worlds/bending_cell.wbt
+    BENDING_PART=Z python3 tools/gen_world.py    # Z profile: worlds/bending_cell_Z.wbt
+    python3 tools/gen_world.py --no-plc          # PLC robot with controller "<none>" (otherwise cell_plc)
+
+The ROBOT and PLC of a non-U world carry controllerArgs "--part=Z": they select the part from it.
 
 Dimensions of the process (press, robot, stations, blanks) are read from controllers/common/layout.py,
 controllers/robot/cell_poses.py and controllers/common/bending.py. The workshop dressing (building, guarding, scanner,
@@ -25,7 +28,8 @@ import layout as L              # noqa: E402
 import wbtgen                   # noqa: E402
 from wbtgen import ALU, BLK, DARK, RED, STEEL, YEL, YELLOW, app, box, cyl, f, profile, solid, w  # noqa: E402
 
-OUT = os.path.join(ROOT, "worlds", "bending_cell.wbt")
+SUFFIX = "" if L.PART == "U" else "_" + L.PART
+OUT = os.path.join(ROOT, "worlds", "bending_cell%s.wbt" % SUFFIX)
 WEBOTS_PROJECTS = "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/"
 N_BLANKS = 6
 TIME_STEP = 8
@@ -47,6 +51,11 @@ VIEW_FROM, VIEW_AT = (3.5, -3.9, 3.2), (-0.15, 0.45, 0.95)
 WOOD = app("0.62 0.47 0.27", 0.85)
 PAD = app("0.12 0.12 0.13", 0.7)
 FRAME = app("0.22 0.25 0.3", 0.55, 0.45)
+
+
+def part_args():
+    """controllerArgs line of the part, empty for the U (its world is unchanged)."""
+    return '\n  controllerArgs [ "--part=%s" ]' % L.PART if SUFFIX else ""
 
 
 def num(values):
@@ -153,7 +162,7 @@ def robot():
   translation %s
   rotation 0 0 1 %.7g
   name "ur20"
-  controller "robot"
+  controller "robot"%s
   supervisor TRUE
   toolSlot [
     SheetVacuumGripper { }
@@ -161,14 +170,14 @@ def robot():
     Emitter { name "robot_tx" channel 2 }
     Receiver { name "ram_rx" channel 5 }
   ]
-}""" % (num(L.ROBOT_BASE), L.ROBOT_YAW))
+}""" % (num(L.ROBOT_BASE), L.ROBOT_YAW, part_args()))
 
 
 def plc(controller):
     w("""DEF PLC Robot {
   translation %s
   name "cell plc"
-  controller "%s"
+  controller "%s"%s
   supervisor TRUE
   children [
     Emitter { name "robot_cmd" channel 1 }
@@ -176,13 +185,13 @@ def plc(controller):
     Emitter { name "press_cmd" channel 3 }
     Receiver { name "press_evt" channel 4 }
   ]
-}""" % (num((CABINET[0], CABINET[1], 0)), controller))
+}""" % (num((CABINET[0], CABINET[1], 0)), controller, part_args()))
 
 
 # ================================================================ stations
 def stack():
     sx, sy, sz = L.STACK
-    tw, td, top = 0.50, 0.40, 0.03
+    tw, td, top = 0.50, 0.45, 0.03        # 450 deep: the Z blank is 395 mm wide
     legs = [(0.05, 0.05, sz - top, ux * (tw / 2 - 0.035), uy * (td / 2 - 0.035)) for ux in (-1, 1) for uy in (-1, 1)]
     items = [box((tw, td, top), STEEL, (0, 0, sz - top / 2))]
     col = [((tw, td, top), (0, 0, sz - top / 2))]
@@ -193,6 +202,8 @@ def stack():
         items += profile((tw - 0.12, 0.04, 0.04), (0, uy * (td / 2 - 0.035), 0.15))
     w(solid("stack table", (sx, sy, 0), items, def_="STACK_TABLE", bo=bounds(col)))
     bends = ", ".join("%.7g" % v for v in B.bend_lines())
+    dirs = B.bend_dirs()
+    bend_dirs = "" if min(dirs) > 0 else "\n  bendDirs [ %s ]" % ", ".join("%d" % d for d in dirs)
     for n in range(N_BLANKS):
         T = C.stack_sheet(n)
         w("""DEF SHEET_%d BentSheet {
@@ -202,12 +213,12 @@ def stack():
   length %.7g
   width %.7g
   thickness %.7g
-  bends [ %s ]
+  bends [ %s ]%s
   insideRadius %.7g
   kFactor %.7g
   collision TRUE
 }""" % (n, num([T[i][3] for i in range(3)]), num(rotation_of(T)), n, L.SHEET_L, L.SHEET_W, L.SHEET_T, bends,
-            B.inside_radius(), B.K_FACTOR))
+            bend_dirs, B.inside_radius(), B.K_FACTOR))
 
 
 def centring_station():

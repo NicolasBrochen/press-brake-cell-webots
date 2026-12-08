@@ -1,49 +1,51 @@
-# Rapport agent A, tour 3 — volumes de collision et balayages
+# Agent A report, round 3 — collision boxes and sweeps
 
-La presse a maintenant des boîtes de collision sur le coulisseau, le poinçon et la butée arrière. La production des six
-pièces passe avec ces boîtes : **0 défaut, 0 contact**.
+*French original: [report_A3.fr.md](report_A3.fr.md).*
 
-## Faits vérifiés
-- Production : `CELL_PLC_QUIT=1 webots --batch --mode=fast --no-rendering --stdout --stderr --port=1265
-  worlds/bending_cell.wbt` : code de sortie 0, 6 pièces, cycle 78,2 / 78,5 / 78,9 s (min / moyen / max), plis à 89,99°,
+The press now has collision boxes on the ram, the punch and the backgauge. The production of the six parts passes with
+these boxes: **0 fault, 0 contact**.
+
+## Verified facts
+- Production: `CELL_PLC_QUIT=1 webots --batch --mode=fast --no-rendering --stdout --stderr --port=1265
+  worlds/bending_cell.wbt`: exit status 0, 6 parts, cycle 78.2 / 78.5 / 78.9 s (min / mean / max), bends at 89.99°,
   `faults: none ; arm contacts: 0 ; blanks taken out: none`.
-  - `cell_plc.py` ayant été modifié pendant un premier essai (réussi aussi), les chiffres ci-dessus sont ceux d'un second
-    essai : `PressBrake.proto` (`e7bfb016…`), `cell_plc.py` (`5011c900…`), contrôleurs et monde inchangés du début à la
-    fin (empreintes revérifiées).
-- `webots --batch --mode=fast --no-rendering --stdout --stderr worlds/test_press.wbt` : 106 vérifications, 0 échec à
-  8, 16 et 32 ms, aucun avertissement.
-  - **Les boîtes sont bien détectées** : une bille d'essai avec physique, posée dans le poinçon, le porte-poinçon, le
-    tablier, les doigts, la poutre et le chariot, produit un contact ; posée dans les vides voisins, aucun. Contrôle
-    refait après déplacement de la butée, et avec le coulisseau en bas.
-- `python3 controllers/press_brake/check_clearance.py` : 0 croisement. Au plus près de la tôle : boîtes du coulisseau
-  2,5 mm en pliage et 3,9 mm à la remontée, boîtes des doigts 0,5 mm.
-- `--ram-top` : ouverture propre maximale **111,1 mm**, pour 110 requis (`RAM_OPEN` + 5 mm) : dégagé.
-- `--check` : 47 poses, **0 collision réelle** (seules les 2 tiges de vérin dans leur corps, artefact connu). Détail dans
+  - `cell_plc.py` having been modified during a first run (also successful), the figures above are those of a second run:
+    `PressBrake.proto` (`e7bfb016…`), `cell_plc.py` (`5011c900…`), controllers and world unchanged from start to end
+    (hashes checked again).
+- `webots --batch --mode=fast --no-rendering --stdout --stderr worlds/test_press.wbt`: 106 checks, 0 failures at 8, 16
+  and 32 ms, no warning.
+  - **The boxes really are detected**: a probe ball with physics, placed inside the punch, the punch holder, the upper
+    beam, the fingers, the finger beam and the carriage, produces a contact; placed in the neighbouring empty spaces,
+    none. Checked again after moving the backgauge, and with the ram down.
+- `python3 controllers/press_brake/check_clearance.py`: 0 crossing. Closest to the sheet: ram boxes 2.5 mm while
+  bending and 3.9 mm on the return stroke, finger boxes 0.5 mm.
+- `--ram-top`: largest clean opening **111.1 mm**, for 110 required (`RAM_OPEN` + 5 mm): clear.
+- `--check`: 47 poses, **0 real collision** (only the 2 cylinder rods inside their body, a known artefact). Details in
   `report_A2.md`.
 
-## Boîtes ajoutées (`moving_boxes()` dans `tools/amada_to_meshes.py`)
-| Corps | Boîtes |
+## Boxes added (`moving_boxes()` in `tools/amada_to_meshes.py`)
+| Body | Boxes |
 |---|---|
-| Coulisseau | poinçon, 6 tranches pour le porte-poinçon et le tablier, guidages et barrière laser aux deux bouts |
-| Chariot X | les 2 chariots |
-| Poutre R | par doigt : talon, butée, corps, coulisse ; 2 colonnes ; poutre |
+| Ram | punch, 6 slices for the punch holder and upper beam, guides and laser guard at both ends |
+| X carriage | the 2 carriages |
+| R beam | per finger: ledge, stop, body, slide; 2 columns; beam |
 
-Les interfaces ne changent pas.
+The interfaces do not change.
 
-## Fichiers modifiés
-`tools/amada_to_meshes.py`, `protos/PressBrake.proto` (régénéré, maillages inchangés),
-`controllers/press_brake/check_clearance.py` (jeu des boîtes avec la tôle), `controllers/test_press/test_press.py` et
-`worlds/test_press.wbt` (bille d'essai `PROBE`).
+## Modified files
+`tools/amada_to_meshes.py`, `protos/PressBrake.proto` (regenerated, meshes unchanged),
+`controllers/press_brake/check_clearance.py` (clearance of the boxes to the sheet), `controllers/test_press/test_press.py`
+and `worlds/test_press.wbt` (probe ball `PROBE`).
 
-## Suppositions et limites
-- Les boîtes ont été relevées à la main sur les coupes CAO. Autour de la zone de travail elles dépassent la forme réelle
-  de quelques millimètres au plus ; certaines saillies locales hautes du tablier les dépassent d'environ 10 mm.
-- La boîte du poinçon commence 12,5 mm au-dessus de la pointe, pour ne pas mordre sur la tôle pliée : un contact avec
-  l'extrême pointe n'est pas détecté.
-- Boîtes de détection seulement (aucune physique sur la presse) : elles n'arrêtent rien.
-- La surveillance de `cell_plc.py` porte sur le bras et le préhenseur. Un contact entre la tôle et la presse n'est
-  signalé par personne en production.
-- Toujours aucun contrôle de l'aspect dans le rendu Webots de ma part.
+## Assumptions and limits
+- The boxes were measured by hand on the CAD sections. Around the working zone they exceed the real shape by a few
+  millimetres at most; some local protrusions high up on the upper beam exceed them by about 10 mm.
+- The punch box starts 12.5 mm above the tip, so as not to bite into the bent sheet: a contact with the very tip is not
+  detected.
+- Detection boxes only (no physics on the press): they stop nothing.
+- The monitoring of `cell_plc.py` covers the arm and the gripper. A contact between the sheet and the press is reported
+  by nobody during production.
+- I still have not checked the appearance in the Webots renderer.
 
-## Point ouvert
-- `check_reach.py` lit `PressBrake.proto`, régénéré avec des `boundingObject` sur les corps mobiles : à rejouer.
+## Open point
+- `check_reach.py` reads `PressBrake.proto`, regenerated with `boundingObject`s on the moving bodies: run it again.

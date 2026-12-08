@@ -1,23 +1,23 @@
 #VRML_SIM R2025a utf8
 # template language: javascript
-# Travée de protection périmétrique, même facture que les carters des projets praline-cell / robot-cell
-# (SafetyFence.proto) : profilés aluminium 45x45 rainurés (RAL 9006), panneau polycarbonate clair, joints noirs,
-# lisse basse (garde au sol), lisse intermédiaire et double lisse haute, bouchons d'extrémité, platines.
-# Origine = pied du poteau gauche ; la travée s'étend le long de +x sur `width`.
-# Une ouverture (passage convoyeur) peut être réservée entre openZ0 et openZ1 sur toute la largeur.
-# La géométrie est fusionnée par matériau (1 Shape par matériau) pour garder le rendu temps réel.
+# Perimeter guarding bay, same build as the guards of the praline-cell / robot-cell projects (SafetyFence.proto):
+# slotted 45x45 aluminium profiles (RAL 9006), clear polycarbonate panel, black seals, bottom rail (floor gap),
+# middle rail and double top rail, end caps, foot plates.
+# Origin = foot of the left post; the bay extends along +x over `width`.
+# An opening (conveyor passage) can be left between openZ0 and openZ1 over the whole width.
+# The geometry is merged per material (one Shape per material) to keep rendering real time.
 
 PROTO GuardBay [
   field SFVec3f    translation  0 0 0
   field SFRotation rotation     0 0 1 0
-  field SFString   name         "travee grillage"
+  field SFString   name         "guard bay"
   field SFFloat    width        1.4
   field SFFloat    height       2.2
-  field SFFloat    kick         0.12     # garde au sol (ISO 13857 : < 180 mm)
-  field SFFloat    openZ0       -1       # bas de l'ouverture (désactivée si < 0)
-  field SFFloat    openZ1       -1       # haut de l'ouverture
-  field SFBool     rightPost    FALSE    # poteau de fin de ligne
-  field SFBool     panel        TRUE     # FALSE = travée vide (passage)
+  field SFFloat    kick         0.12     # floor gap (ISO 13857: < 180 mm)
+  field SFFloat    openZ0       -1       # bottom of the opening (disabled if < 0)
+  field SFFloat    openZ1       -1       # top of the opening
+  field SFBool     rightPost    FALSE    # end-of-run post
+  field SFBool     panel        TRUE     # FALSE = empty bay (passage)
 ]
 {
   %<

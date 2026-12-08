@@ -1,0 +1,96 @@
+#VRML_SIM R2025a utf8
+# Robot test world (agent C). Generated: python3 controllers/robot/test_plc.py --write-world
+# Run: webots --batch --mode=fast --no-rendering --stdout --stderr worlds/test_robot.wbt
+
+EXTERNPROTO "../protos/UR20Cad.proto"
+EXTERNPROTO "../protos/SheetVacuumGripper.proto"
+EXTERNPROTO "../protos/BentSheet.proto"
+EXTERNPROTO "../protos/PressBrake.proto"
+
+WorldInfo {
+  basicTimeStep 16
+}
+Viewpoint {
+  orientation -0.1652 0.0829 0.9828 2.225
+  position 2.3 -2.0 2.4
+}
+Background {
+  skyColor [ 0.72 0.76 0.8 ]
+}
+DirectionalLight {
+  direction 0.3 0.6 -0.75
+  intensity 2.2
+  ambientIntensity 0.9
+}
+Solid { name "floor" children [ Shape { appearance PBRAppearance { baseColor 0.45 0.45 0.46 roughness 0.9 metalness 0 } geometry Plane { size 9 9 } } ] }
+Solid { translation 0 0 0.2975 rotation 0 0 1 0 name "pedestal"
+  children [ Shape { appearance PBRAppearance { baseColor 0.2 0.22 0.25 roughness 0.7 metalness 0.2 } geometry Box { size 0.3 0.3 0.595 } } ] }
+Solid { translation -1 -0.35 0.735 rotation 0 0 1 0 name "stack table"
+  children [ Shape { appearance PBRAppearance { baseColor 0.5 0.52 0.55 roughness 0.7 metalness 0.2 } geometry Box { size 0.5 0.45 0.03 } } ] boundingObject Box { size 0.5 0.45 0.03 } }
+Solid { translation -1 -0.35 0.36 rotation 0 0 1 0 name "stack table leg"
+  children [ Shape { appearance PBRAppearance { baseColor 0.2 0.22 0.25 roughness 0.7 metalness 0.2 } geometry Box { size 0.08 0.08 0.72 } } ] boundingObject Box { size 0.08 0.08 0.72 } }
+Solid { translation -0.935 0.285 0.84 rotation 0 0 1 1.5708 name "station pad 1"
+  children [ Shape { appearance PBRAppearance { baseColor 0.5 0.52 0.55 roughness 0.7 metalness 0.2 } geometry Box { size 0.05 0.04 0.02 } } ] boundingObject Box { size 0.05 0.04 0.02 } }
+Solid { translation -0.935 0.2375 0.84 rotation 0 0 1 1.5708 name "station bracket 1"
+  children [ Shape { appearance PBRAppearance { baseColor 0.2 0.22 0.25 roughness 0.7 metalness 0.2 } geometry Box { size 0.045 0.025 0.02 } } ] boundingObject Box { size 0.045 0.025 0.02 } }
+Solid { translation -0.935 0.215 0.415 rotation 0 0 1 0 name "station post 1"
+  children [ Shape { appearance PBRAppearance { baseColor 0.2 0.22 0.25 roughness 0.7 metalness 0.2 } geometry Box { size 0.024 0.024 0.83 } } ] boundingObject Box { size 0.024 0.024 0.83 } }
+Solid { translation -1.065 0.285 0.84 rotation 0 0 1 1.5708 name "station pad 2"
+  children [ Shape { appearance PBRAppearance { baseColor 0.5 0.52 0.55 roughness 0.7 metalness 0.2 } geometry Box { size 0.05 0.04 0.02 } } ] boundingObject Box { size 0.05 0.04 0.02 } }
+Solid { translation -1.065 0.2375 0.84 rotation 0 0 1 1.5708 name "station bracket 2"
+  children [ Shape { appearance PBRAppearance { baseColor 0.2 0.22 0.25 roughness 0.7 metalness 0.2 } geometry Box { size 0.045 0.025 0.02 } } ] boundingObject Box { size 0.045 0.025 0.02 } }
+Solid { translation -1.065 0.215 0.415 rotation 0 0 1 0 name "station post 2"
+  children [ Shape { appearance PBRAppearance { baseColor 0.2 0.22 0.25 roughness 0.7 metalness 0.2 } geometry Box { size 0.024 0.024 0.83 } } ] boundingObject Box { size 0.024 0.024 0.83 } }
+Solid { translation -0.935 0.615 0.84 rotation 0 0 1 1.5708 name "station pad 3"
+  children [ Shape { appearance PBRAppearance { baseColor 0.5 0.52 0.55 roughness 0.7 metalness 0.2 } geometry Box { size 0.05 0.04 0.02 } } ] boundingObject Box { size 0.05 0.04 0.02 } }
+Solid { translation -0.935 0.6625 0.84 rotation 0 0 1 1.5708 name "station bracket 3"
+  children [ Shape { appearance PBRAppearance { baseColor 0.2 0.22 0.25 roughness 0.7 metalness 0.2 } geometry Box { size 0.045 0.025 0.02 } } ] boundingObject Box { size 0.045 0.025 0.02 } }
+Solid { translation -0.935 0.685 0.415 rotation 0 0 1 0 name "station post 3"
+  children [ Shape { appearance PBRAppearance { baseColor 0.2 0.22 0.25 roughness 0.7 metalness 0.2 } geometry Box { size 0.024 0.024 0.83 } } ] boundingObject Box { size 0.024 0.024 0.83 } }
+Solid { translation -1.065 0.615 0.84 rotation 0 0 1 1.5708 name "station pad 4"
+  children [ Shape { appearance PBRAppearance { baseColor 0.5 0.52 0.55 roughness 0.7 metalness 0.2 } geometry Box { size 0.05 0.04 0.02 } } ] boundingObject Box { size 0.05 0.04 0.02 } }
+Solid { translation -1.065 0.6625 0.84 rotation 0 0 1 1.5708 name "station bracket 4"
+  children [ Shape { appearance PBRAppearance { baseColor 0.2 0.22 0.25 roughness 0.7 metalness 0.2 } geometry Box { size 0.045 0.025 0.02 } } ] boundingObject Box { size 0.045 0.025 0.02 } }
+Solid { translation -1.065 0.685 0.415 rotation 0 0 1 0 name "station post 4"
+  children [ Shape { appearance PBRAppearance { baseColor 0.2 0.22 0.25 roughness 0.7 metalness 0.2 } geometry Box { size 0.024 0.024 0.83 } } ] boundingObject Box { size 0.024 0.024 0.83 } }
+Solid { translation 1.05 -0.4 0.072 rotation 0 0 1 0 name "pallet"
+  children [ Shape { appearance PBRAppearance { baseColor 0.6 0.45 0.25 roughness 0.7 metalness 0.2 } geometry Box { size 0.8 1.2 0.144 } } ] boundingObject Box { size 0.8 1.2 0.144 } }
+DEF PRESS PressBrake {
+  translation 0 1.05 0
+}
+DEF SHEET BentSheet {
+  translation -1.006 -0.346 0.751
+  rotation -0 -0 -1 3.1154127
+  length 0.4
+  width 0.395
+  thickness 0.002
+  bends [ 0.06, 0.335 ]
+  bendDirs [ 1, -1 ]
+  collision TRUE
+}
+DEF ARM UR20Cad {
+  translation 0 0 0.6
+  rotation 0 0 1 0
+  name "ur20"
+  controller "robot"
+  controllerArgs [ "--part=Z" ]
+  supervisor TRUE
+  toolSlot [
+    SheetVacuumGripper { }
+    Receiver { name "plc_rx" channel 1 }
+    Emitter { name "robot_tx" channel 2 }
+    Receiver { name "ram_rx" channel 5 }
+  ]
+}
+Robot {
+  name "test plc"
+  controller "robot"
+  controllerArgs [ "--test-plc" "--part=Z" ]
+  supervisor TRUE
+  children [
+    Emitter { name "robot_cmd" channel 1 }
+    Receiver { name "robot_evt" channel 2 }
+    Emitter { name "press_cmd" channel 3 }
+    Receiver { name "press_evt" channel 4 }
+  ]
+}

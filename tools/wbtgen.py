@@ -1,5 +1,5 @@
-"""Briques de génération de mondes Webots (reprises du projet palettisation) : primitives box/cyl fusionnables,
-fusion de la géométrie statique par matériau en IndexedFaceSet (1 appel de rendu par matériau), profilés alu."""
+"""Webots world generation helpers (taken from the palletising project): mergeable box / cylinder primitives, merging of
+the static geometry into one IndexedFaceSet per material (one draw call per material), aluminium profiles."""
 import math
 
 YELLOW = "1 0.78 0.05"
@@ -22,7 +22,7 @@ def app(color, rough=0.5, metal=0.0, emissive=None, transp=0.0, def_=None):
 
 
 class Prim(str):
-    """Primitive (box / cylindre) : se comporte comme sa chaîne VRML, mais peut être fusionnée par render()."""
+    """Primitive (box / cylinder): behaves like its VRML string, but can be merged by render()."""
 
 
 def _rotm(rot):
@@ -68,7 +68,7 @@ def _flatten(items):
 
 
 def render(items):
-    """Fusionne toutes les primitives de même matériau en un IndexedFaceSet (1 appel de rendu par matériau)."""
+    """Merge all primitives of the same material into one IndexedFaceSet (one draw call per material)."""
     groups, others = {}, []
     for it in _flatten(items):
         g = getattr(it, "geo", None)
@@ -129,9 +129,9 @@ SLOT = app("0.25 0.26 0.27", 0.6, 0.5)
 STEEL = app("0.55 0.57 0.6", 0.35, 0.85)
 GALVA = "GalvanizedMetal { }"
 DARK = app("0.2 0.2 0.22", 0.6, 0.3)
-RAL5010 = app("0.06 0.24 0.45", 0.45, 0.3)        # bleu gentiane (châssis convoyeurs)
-RAL7035 = app("0.80 0.81 0.79", 0.5, 0.2)         # gris clair (machines)
-RAL2004 = app("0.95 0.38 0.05", 0.45, 0.2)        # orange (lisses racks)
+RAL5010 = app("0.06 0.24 0.45", 0.45, 0.3)        # gentian blue (conveyor frames)
+RAL7035 = app("0.80 0.81 0.79", 0.5, 0.2)         # light grey (machines)
+RAL2004 = app("0.95 0.38 0.05", 0.45, 0.2)        # orange (rack beams)
 MOTOR = app("0.30 0.38 0.48", 0.45, 0.5)
 YEL = app(YELLOW, 0.5, 0.1)
 BLK = app(BLACK, 0.6, 0.1)
@@ -141,7 +141,7 @@ PC = app("0.72 0.77 0.8", 0.08, 0, transp=0.8)
 
 
 def profile(size, pos):
-    """Profilé alu rainuré (barre de section carrée), orienté selon sa plus grande dimension."""
+    """Slotted aluminium profile (square bar), oriented along its largest dimension."""
     parts = [box(size, ALU, pos)]
     i = max(range(3), key=lambda k: size[k])
     for k in range(3):
@@ -150,7 +150,7 @@ def profile(size, pos):
         for sgn in (-1, 1):
             s = list(size)
             s[k] = 0.002
-            o = [3 - k - i]  # l'autre axe
+            o = [3 - k - i]  # the other axis
             s[o[0]] = 0.01
             p = list(pos)
             p[k] += sgn * size[k] / 2

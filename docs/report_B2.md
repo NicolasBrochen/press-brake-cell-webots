@@ -1,33 +1,35 @@
-# Rapport B2 : générateur de la cellule complète
+# Report B2: generator of the complete cell
 
-## Fichiers
-- `tools/gen_world.py` (stdlib + `wbtgen.py`) : écrit `worlds/bending_cell.wbt`. Option `--no-plc`.
-- `worlds/bending_cell.wbt` : généré avec `controller "cell_plc"` (`cell_plc.py` de C est présent).
+*French original: [report_B2.fr.md](report_B2.fr.md)*
 
-## Faits vérifiés
-Monde construit par `gen_world.build("<extern>")` dans un `worlds/test_cell_B.wbt` temporaire (supprimé ensuite),
-Webots batch sans rendu, un contrôleur externe jetable à la place de l'automate :
-- **PASS**, code 0, **aucun WARNING ni ERROR** dans la console.
-- DEF `PRESS`, `ROBOT`, `PLC`, `TOWER`, `SHEET_0..5` présents ; canaux de l'automate 1, 2, 3, 4 ; pas de 8 ms.
-- Flans aux poses `cell_poses.stack_sheet(n)` (écart max 3,5e-7), champs conformes à `layout.py`, `collision TRUE`.
-- Une pièce complète (jobs `cell_poses.cycle(0, 5, "SHEET_5")`, presse réelle) en 79,0 s simulées : pliée à 89,99°
-  aux deux plis, sur l'emplacement 0 de la palette (conforme par construction, la tôle suit le TCP), **aucun contact
-  physique du robot**, les 5 autres flans inchangés.
-- Enveloppe calculée du bras, du préhenseur et de la tôle (6 niveaux de pile, 18 emplacements) : x -1,34 à 1,50,
-  y -0,90 à 1,11, z jusqu'à 1,79 m. Les carters (x = ±2,45, y = -2,10) laissent environ 1 m de marge.
+## Files
+- `tools/gen_world.py` (stdlib + `wbtgen.py`): writes `worlds/bending_cell.wbt`. Option `--no-plc`.
+- `worlds/bending_cell.wbt`: generated with `controller "cell_plc"` (C's `cell_plc.py` is present).
 
-## Contenu et choix
-- DEF : `PRESS`, `ROBOT` (bloc de C), `PLC` (`robot_cmd`, `robot_evt`, `press_cmd`, `press_evt`), `TOWER`, `SCANNER`,
-  `CABINET`, `SHEET_0..5` (`SHEET_5` en haut de la pile).
-- Accès opérateur dans le carter gauche (x = -2,45, y de -0,95 à 0,25) devant la pile, avec scrutateur et marquage ;
-  colonne lumineuse et armoire à gauche, hors carters ; carters refermés sur les flancs de la presse à y = 1,40.
-- Les cotes du procédé viennent de `layout.py`, `cell_poses.py` et `bending.py` ; celles de l'atelier (bâtiment,
-  carters, table 500 x 400, planches de palette) sont des constantes du générateur.
+## Verified facts
+World built by `gen_world.build("<extern>")` in a temporary `worlds/test_cell_B.wbt` (deleted afterwards), Webots batch
+without rendering, a throw-away external controller in place of the PLC:
+- **PASS**, status 0, **no WARNING nor ERROR** in the console.
+- DEFs `PRESS`, `ROBOT`, `PLC`, `TOWER`, `SHEET_0..5` present; PLC channels 1, 2, 3, 4; 8 ms step.
+- Blanks at the poses `cell_poses.stack_sheet(n)` (max deviation 3.5e-7), fields matching `layout.py`, `collision TRUE`.
+- One complete part (jobs `cell_poses.cycle(0, 5, "SHEET_5")`, real press) in 79.0 simulated s: bent to 89.99° at both
+  bends, on pallet slot 0 (matching by construction, the sheet follows the TCP), **no physical contact of the robot**,
+  the other 5 blanks unchanged.
+- Computed envelope of the arm, the gripper and the sheet (6 stack levels, 18 slots): x -1.34 to 1.50, y -0.90 to 1.11,
+  z up to 1.79 m. The guards (x = ±2.45, y = -2.10) leave about 1 m of margin.
 
-## Non vérifié / points ouverts
-- **Le fichier final avec `cell_plc` n'a pas été chargé** : la production complète avec l'automate de C reste à faire.
-- **Aucun rendu regardé** : point de vue, éclairage, textures, placement des carters contre la CAO de la presse.
-- Le scrutateur est décoratif (aucun capteur côté automate).
-- `tools/webots_env.sh` ne recopie que `worlds/tournage.wbt` dans le dossier Windows : à adapter pour
-  `bending_cell.wbt` (fichier du maître).
-- Les maillages Amada et OnRobot sont exclus de git : le monde ne se charge que sur un poste qui les a.
+## Contents and choices
+- DEFs: `PRESS`, `ROBOT` (C's block), `PLC` (`robot_cmd`, `robot_evt`, `press_cmd`, `press_evt`), `TOWER`, `SCANNER`,
+  `CABINET`, `SHEET_0..5` (`SHEET_5` on top of the stack).
+- Operator access in the left guard (x = -2.45, y from -0.95 to 0.25) in front of the stack, with scanner and floor
+  marking; signal tower and cabinet on the left, outside the guards; guards closed onto the press flanks at y = 1.40.
+- Process dimensions come from `layout.py`, `cell_poses.py` and `bending.py`; workshop ones (building, guards,
+  500 x 400 table, pallet boards) are constants of the generator.
+
+## Not verified / open points
+- **The final file with `cell_plc` was not loaded**: the full production with C's PLC remains to be done.
+- **No rendering looked at**: viewpoint, lighting, textures, placement of the guards against the press CAD.
+- The scanner is decorative (no sensor on the PLC side).
+- `tools/webots_env.sh` only copies `worlds/tournage.wbt` into the Windows folder: to be adapted for
+  `bending_cell.wbt` (master's file).
+- The Amada and OnRobot meshes are excluded from git: the world only loads on a machine that has them.

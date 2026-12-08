@@ -1,13 +1,15 @@
-# Sélection du Webots utilisé par les scripts de construction (à « sourcer »).
+# Selects the Webots used by the build scripts (to be "sourced").
 #
-# Sous WSL, si Webots est installé côté Windows avec un Python Windows, on l'utilise : le rendu passe directement par
-# le GPU, sans la couche WSLg/D3D12 (2 à 3 fois plus rapide). Le projet est alors recopié dans un dossier Windows
-# (%LOCALAPPDATA%\Temp\tournage-build), plus fiable qu'un chemin \\wsl.localhost.
-#   WEBOTS_MODE=linux|windows   force un mode (par défaut : windows si disponible, sinon linux)
-#   WEBOTS=...                  exécutable Webots Linux (mode linux)
+# Under WSL, if Webots is installed on the Windows side with a Windows Python, it is used: rendering goes straight to
+# the GPU, without the WSLg/D3D12 layer (2 to 3 times faster). The project is then copied into a Windows folder
+# (%LOCALAPPDATA%\Temp\tournage-build), more reliable than a \\wsl.localhost path.
+#   WEBOTS_MODE=linux|windows   force a mode (default: windows if available, otherwise linux)
+#   WEBOTS=...                  Linux Webots executable (linux mode)
 #
-# Fournit : RUN_ROOT (racine du projet vue par Webots), prepare_run_root, run_webots <monde> <args...>,
-#           winpath <chemin> (chemin tel que Webots doit le lire)
+# Provides: RUN_ROOT (project root as seen by Webots), prepare_run_root, run_webots <world> <args...>,
+#           winpath <path> (path as Webots must read it)
+#
+# Copied from the turning-cell project and not used here (see tools/run_windows.sh).
 
 WIN_WEBOTS="/mnt/c/Program Files/Webots/msys64/mingw64/bin/webots.exe"
 
@@ -25,11 +27,11 @@ if [ "$MODE" = windows ]; then
   LOCALAPPDATA_WIN=$(cd /mnt/c && cmd.exe /c 'echo %LOCALAPPDATA%' 2>/dev/null | tr -d '\r')
   RUN_ROOT="$(wslpath -u "$LOCALAPPDATA_WIN")/Temp/tournage-build"
   WIN_PY=$(ls -d "$(wslpath -u "$LOCALAPPDATA_WIN")"/Programs/Python/Python3* 2>/dev/null | sort -V | tail -1)
-  [ -n "$WIN_PY" ] || { echo "✗ Python Windows introuvable (winget install -e --id Python.Python.3.12)"; exit 1; }
+  [ -n "$WIN_PY" ] || { echo "✗ Windows Python not found (winget install -e --id Python.Python.3.12)"; exit 1; }
 else
   RUN_ROOT="$ROOT"
 fi
-echo "Webots : mode $MODE (projet lu dans $RUN_ROOT)"
+echo "Webots: $MODE mode (project read from $RUN_ROOT)"
 
 prepare_run_root() {
   [ "$MODE" = windows ] || return 0
@@ -47,7 +49,7 @@ winpath() {
   if [ "$MODE" = windows ]; then wslpath -m "$1"; else echo "$1"; fi
 }
 
-run_webots() {  # run_webots <monde (chemin Linux)> [options Webots...]   (limite : WEBOTS_TIMEOUT, 1800 s)
+run_webots() {  # run_webots <world (Linux path)> [Webots options...]   (limit: WEBOTS_TIMEOUT, 1800 s)
   local world=$1; shift
   if [ "$MODE" = windows ]; then
     (cd /mnt/c && timeout "${WEBOTS_TIMEOUT:-1800}" cmd.exe /c \

@@ -1,46 +1,77 @@
-# Demandes de l'agent B au maître
+# Requests of agent B to the master
 
-1. **Paramètres de procédé dans `layout.py`.** `K_FACTOR = 0.33`, `AIR_RADIUS_RATIO = 0.16` (rayon formé 2,56 mm),
-`DIE_SHOULDER_RADIUS = 0.0016` et `SPRINGBACK_FACTOR = 0.99` sont aujourd'hui des constantes de `bending.py`. Les
-déplacer dans `layout.py` si tu veux qu'il reste la source unique. Après un changement : régénérer `PressBrake.proto`
-(le `gen_proto.py` de A lit `bending.DIE_SHOULDER_RADIUS`) et les valeurs par défaut de `BentSheet.proto` (un test le
-vérifie).
+*French original: [requests_B.fr.md](requests_B.fr.md)*
 
-2. **Angle de la commande `bend`.** C'est l'angle INTÉRIEUR voulu après retour élastique (π = plat) ; A l'a déjà
-adopté. L'automate doit envoyer `math.pi - L.BENDS[k]["angle"]` et non `L.BENDS[k]["angle"]` : les deux valent la même
-chose à 90°, l'erreur ne se verrait qu'à un autre angle.
+1. **Process parameters in `layout.py`.** `K_FACTOR = 0.33`, `AIR_RADIUS_RATIO = 0.16` (formed radius 2.56 mm),
+`DIE_SHOULDER_RADIUS = 0.0016` and `SPRINGBACK_FACTOR = 0.99` are currently constants of `bending.py`. Move them into
+`layout.py` if you want it to remain the single source. After a change: regenerate `PressBrake.proto` (A's
+`gen_proto.py` reads `bending.DIE_SHOULDER_RADIUS`) and the default values of `BentSheet.proto` (a test checks them).
 
-3. **Indice `k`.** `bending.py` et `BentSheet` le prennent à partir de 0 (indice dans `BENDS` et `bendAngles`). Merci
-de le confirmer pour la commande `bend`, le canal 5 et l'étape `follow` (`{"t": "follow", "bend": k}`).
+2. **Angle of the `bend` command.** It is the INTERIOR angle wanted after springback (π = flat); A has already adopted
+it. The PLC must send `math.pi - L.BENDS[k]["angle"]` and not `L.BENDS[k]["angle"]`: both have the same value at 90°,
+the mistake would only show at another angle.
 
-4. **Qui pilote le nœud `SHEET`.** Décider qu'un seul superviseur à la fois écrit pose et `bendAngles`. Proposition :
-celui qui tient la tôle (le robot) pose le nœud d'après son TCP et met `bendAngles[k]` d'après un
-`bending.BendTracker` ; si la tôle n'est pas tenue pendant un pli, utiliser `bending.sheet_pose_on_press`.
+3. **Index `k`.** `bending.py` and `BentSheet` count it from 0 (index into `BENDS` and `bendAngles`). Please confirm it
+for the `bend` command, channel 5 and the `follow` step (`{"t": "follow", "bend": k}`).
 
-5. **Pas de physique sur la tôle.** `BentSheet` n'a pas de nœud `Physics` : le recentrage par gravité sur la table de
-centrage, la chute et l'empilage sur la palette doivent être faits par le superviseur (poses imposées).
+4. **Who drives the `SHEET` node.** Decide that only one supervisor at a time writes the pose and `bendAngles`.
+Proposal: whoever holds the sheet (the robot) poses the node from its TCP and sets `bendAngles[k]` from a
+`bending.BendTracker`; if the sheet is not held during a bend, use `bending.sheet_pose_on_press`.
 
-6. **Cotes de la pièce finie.** Avec les lignes de pli à 60 mm des bords du flan de 300 mm (lecture de `BENDS.dist`),
-le U fait 184,1 mm d'âme et 62,0 mm d'ailes (cotes extérieures). Si la cible est 180 x 60 mm extérieur, il faut
-`dist ≈ 57,97 mm` et `SHEET_W ≈ 291,9 mm` ; sinon rien à faire.
+5. **No physics on the sheet.** `BentSheet` has no `Physics` node: re-centring by gravity on the centring table, the
+drop and the stacking on the pallet must be done by the supervisor (imposed poses).
 
-7. **Conventions à copier dans la section Interfaces de `CLAUDE.md`** (prioritaire, avant que C écrive `follow`). La
-section ne mentionne que `bendAngles` (0 = plat), d'où un risque que le mauvais angle soit passé à `follow_pose`.
-Texte proposé : « `angle_from_penetration`, `penetration_for_angle`, `follow_pose` et la commande `bend` prennent
-l'angle INTÉRIEUR (π = plat) ; `bendAngles` = π - angle. `k` à partir de 0. `p = -ram` : contact avec la tôle plate à
-`p = -SHEET_T`. Tout auditeur du canal 5 passe par `bending.BendTracker` (un par pli). Après chaque changement de
-`bendAngles`, reprendre les handles `PANEL_i` par `getFromProtoDef`. »
+6. **Dimensions of the finished part.** With the bend lines 60 mm from the edges of the 300 mm blank (reading of
+`BENDS.dist`), the U has a 184.1 mm web and 62.0 mm flanges (outer dimensions). If the target is 180 x 60 mm outer,
+`dist ≈ 57.97 mm` and `SHEET_W ≈ 291.9 mm` are needed; otherwise nothing to do.
 
-8. **VGP20 contre poinçon au pli 2** (à faire vérifier par C avec la vraie géométrie). Le champ de 159 mm tient à plat
-sur l'âme, mais en fin de pli un point à la hauteur `n` au-dessus de la tôle doit être à plus de `14,2 + 1,015·n` mm de
-la ligne de pli. Champ poussé contre l'aile, son bord est à 18,5 mm au mieux : environ 4 mm de hauteur libre. Pistes :
-retirer les ventouses côté pli (n'utiliser que les canaux éloignés) ou élargir l'âme.
+7. **Conventions to copy into the Interfaces section of `CLAUDE.md`** (priority, before C writes `follow`). The section
+only mentions `bendAngles` (0 = flat), hence a risk of passing the wrong angle to `follow_pose`. Proposed text:
+"`angle_from_penetration`, `penetration_for_angle`, `follow_pose` and the `bend` command take the INTERIOR angle
+(π = flat); `bendAngles` = π - angle. `k` from 0. `p = -ram`: contact with the flat sheet at `p = -SHEET_T`. Every
+listener of channel 5 goes through `bending.BendTracker` (one per bend). After each change of `bendAngles`, get the
+`PANEL_i` handles again with `getFromProtoDef`."
 
-9. **`gen_world.py` et la tôle.** Passer `length`, `width`, `thickness` et `bends` (`bending.bend_lines()`) à
-`BentSheet` depuis `layout.py`, sans compter sur les valeurs par défaut du PROTO.
+8. **VGP20 against the punch at bend 2** (to be checked by C with the real geometry). The 159 mm field fits flat on the
+web, but at the end of the bend a point at height `n` above the sheet must be more than `14.2 + 1.015·n` mm from the
+bend line. With the field pushed against the flange, its edge is 18.5 mm away at best: about 4 mm of free height.
+Options: remove the cups on the bend side (use only the far channels) or widen the web.
 
-10. **Avant le premier commit : `.gitignore` incomplet.** Seuls `cad/` et les maillages Amada / OnRobot sont exclus.
-Git inclurait aujourd'hui `protos/PressBrake.proto` et `protos/SheetVacuumGripper.proto` (leurs en-têtes disent de ne
-pas les publier) et les maillages UR20, SICK, Werma et Rittal avec leurs PROTO. Sans conséquence pour un dépôt qui
-reste local ; à trancher avant tout dépôt distant.
+9. **`gen_world.py` and the sheet.** Pass `length`, `width`, `thickness` and `bends` (`bending.bend_lines()`) to
+`BentSheet` from `layout.py`, without relying on the default values of the PROTO.
 
+10. **Before the first commit: `.gitignore` incomplete.** Only `cad/` and the Amada / OnRobot meshes are excluded. Git
+would currently include `protos/PressBrake.proto` and `protos/SheetVacuumGripper.proto` (their headers say not to
+publish them) and the UR20, SICK, Werma and Rittal meshes with their PROTOs. No consequence for a repository that
+stays local; to be decided before any remote repository.
+
+11. **[Round 4, for C — Z interface available in `bending.py`]** `bendAngles` stays positive (π - interior angle), as
+today: `robot.py` and `cell_plc.py` have nothing to change to write or check it. The direction comes from
+`layout.BENDS[k]["dir"]` (field `bendDirs` of the sheet). `follow_pose`, `BendTracker`, the penetration and the
+backgauge are identical for both directions. `sheet_pose_on_press(k, angle, previous)` returns the sheet TURNED OVER
+(-z face up) for a `dir = -1` bend; `press_sheet_rotation(k)`, `sheet_face_up(k)` and `bend_dirs()` are new;
+`panel_transform` applies the directions of the current part. For the Z, from the pose of bend 0 to that of bend 1
+there is a half turn about the bend-line direction (world x), not the yaw half turn of the U. `flat_pattern()` also
+gives `dirs` and `height_outer` (Z: 122.1 mm).
+
+12. **[Round 4, for C and the master — blocking risk for the Z] Gripping from below at bend 2 does not fit with the
+complete VGP20.** The first flange hangs under the web (inner face at s = 180 mm from bend line 2, 60 mm under the
+web). Between the die (half width 15 mm from 17 to 46 mm depth) and this flange 165 mm remain, while the body is 172 mm
+across at that depth; and the cups cover 184 mm across for about 168 mm of useful flat face (9.5 to 177.5 mm). Long
+side across the bend: 250 mm, even worse. Computed on the mesh vertices and the die profile, to be confirmed with
+`check_reach.py`. Options: a web of at least 200 mm for the Z (320 mm blank), fewer cups (one row removed), or a grip
+from above at bend 2 (the upper face then has no flange, to be tried against the punch).
+*Follow-up: C chose another solution, gripping the outer face of the first flange (one channel); nothing left to decide
+on the geometry side if that check passes.*
+*Round 5: the Z web becomes 235 mm (355 mm blank); this finding only holds for the old width.*
+
+13. **[Round 4, settled by C] Selecting the part.** `gen_world.py` puts `controllerArgs "--part=Z"` on `ROBOT` and
+`PLC`; `robot.py` and `cell_plc.py` read it, and the PLC checks the blanks of the world. Nothing to change in
+`layout.py`.
+
+14. **[Round 4, for the master] To copy into the Interfaces section of `CLAUDE.md`** (A will need it for the Z video;
+code that ignores the directions still gives right results on the U). Proposed text: "Sheet `BentSheet`: field
+`bendDirs` (MFInt32, +1 or -1 per bend, `layout.BENDS[k]["dir"]`). `bendAngles` stays >= 0: the direction is never
+carried by its sign. For a bend of direction -1, the sheet lies -z face up on the die (`bending.sheet_face_up`,
+`press_sheet_rotation`). The world of a part other than the U carries `controllerArgs "--part=Z"` on `ROBOT` and
+`PLC`."

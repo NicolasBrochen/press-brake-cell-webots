@@ -10,6 +10,12 @@ INTERFACE CONVENTIONS (read this before using any function)
   ``angle_from_penetration``, ``penetration_for_angle`` and ``follow_pose`` take.
 * ``theta`` / ``bendAngles`` (BentSheet field): BEND angle (deflection) ``theta = pi - angle``, 0 = flat.
   The two conventions give the same number at 90 deg only, so convert with ``bend_from_interior``.
+  Always >= 0: the side a flange folds to is NOT the sign of theta, it is the bend direction below.
+* ``dir`` (``layout.BENDS[k]["dir"]``, BentSheet field ``bendDirs``): +1 the flange folds towards the sheet +z,
+  -1 towards -z. The punch always comes from above and both legs always rise, so for a dir -1 bend the sheet lies
+  UPSIDE DOWN on the die (sheet -z up). The press section, the penetration functions, ``BendTracker`` and
+  ``follow_pose`` are the same for both directions; only the pose and shape of the sheet change.
+* The part is ``layout.BENDS`` and its blank width ``layout.SHEET_W``, both read at call time (U or Z).
 * ``bend_k``: 0-based index into ``layout.BENDS`` and into the sheet's ``bends`` / ``bendAngles``.
 * The press command ``{"cmd": "bend", "angle": a}`` is the interior angle wanted AFTER springback.
 
@@ -20,7 +26,7 @@ FRAMES
   sheet on the -y side, the backgauge side is +y.
 * Material coordinates: ``s`` is the distance from the bend line measured on the flat blank (neutral fibre).
 * Sheet frame (= BentSheet origin): centre of the central panel (web), at mid-thickness; x along the bend lines,
-  y across them, z towards the inside of the U (flanges fold towards +z).
+  y across them. A dir +1 flange folds towards +z (the U has both: z points inside the U).
 
 MODEL
 -----
@@ -49,6 +55,11 @@ _EPS = 1e-9
 def rot_x(a):
     c, s = math.cos(a), math.sin(a)
     return ((1.0, 0.0, 0.0), (0.0, c, -s), (0.0, s, c))
+
+
+def rot_y(a):
+    c, s = math.cos(a), math.sin(a)
+    return ((c, 0.0, s), (0.0, 1.0, 0.0), (-s, 0.0, c))
 
 
 def rot_z(a):
@@ -197,6 +208,11 @@ def bend_lines():
     return [L.BENDS[0]["dist"], L.SHEET_W - L.BENDS[1]["dist"]]
 
 
+def bend_dirs():
+    """Fold direction of each bend of the current part: +1 towards the sheet +z, -1 towards -z."""
+    return [-1 if b.get("dir", 1) < 0 else 1 for b in L.BENDS]
+
+
 def developed_length(outer_lengths, angles=None, thickness=L.SHEET_T, radius=None, k_factor=K_FACTOR):
     """Blank width of a part given its OUTER leg dimensions and bend angles theta (K-factor method)."""
     radius = inside_radius() if radius is None else radius
@@ -207,18 +223,25 @@ def developed_length(outer_lengths, angles=None, thickness=L.SHEET_T, radius=Non
 
 
 def flat_pattern(k_factor=K_FACTOR, radius=None):
-    """Blank dimensions, bend lines, bend allowance and the outer dimensions of the finished U."""
+    """Blank dimensions, bend lines, bend allowance and the outer dimensions of the finished part (U or Z).
+
+    ``web_outer``: across the section, between the outer faces of the two flanges. ``height_outer``: overall height
+    of the section (U: the higher flange; Z: both flanges, which share the web thickness).
+    """
     radius = inside_radius() if radius is None else radius
     theta = [b["angle"] for b in L.BENDS]
     ba = [bend_allowance(t, radius, L.SHEET_T, k_factor) for t in theta]
     ossb = [math.tan(t / 2) * (radius + L.SHEET_T) for t in theta]  # outside setback
     lines = bend_lines()
+    dirs = bend_dirs()
+    flanges = [L.BENDS[i]["dist"] - ba[i] / 2 + ossb[i] for i in range(2)]
     return dict(
+        dirs=dirs, height_outer=max(flanges) if dirs[0] == dirs[1] else sum(flanges) - L.SHEET_T,
         length=L.SHEET_L, width=L.SHEET_W, thickness=L.SHEET_T,
         mass=L.SHEET_L * L.SHEET_W * L.SHEET_T * L.SHEET_DENSITY,
         bend_lines=lines, inside_radius=radius, k_factor=k_factor,
         bend_allowance=ba, setback=ossb, bend_deduction=[2 * o - b for o, b in zip(ossb, ba)],
-        flange_outer=[L.BENDS[i]["dist"] - ba[i] / 2 + ossb[i] for i in range(2)],
+        flange_outer=flanges,
         web_outer=(lines[1] - lines[0]) - (ba[0] + ba[1]) / 2 + ossb[0] + ossb[1],
         backgauge=[b["dist"] for b in L.BENDS],  # flat edge of the +y leg against the stop, per bend
     )
@@ -263,6 +286,10 @@ def held_flat_range(bend_k, angle):
 def follow_pose(bend_k, angle, grip_offset):
     """World pose of the gripping point on the TOP face of the held leg at loaded interior ``angle``.
 
+    "Top" is the face that is up on the press: the sheet +z face for a dir +1 bend, the -z face for a dir -1 bend
+    (see ``sheet_face_up``). The motion is the same for both directions, and a gripper holding the leg from below
+    uses the same rigid motion.
+
     ``grip_offset``: ``s`` or ``(s, dx)``: flat distance from bend line ``bend_k`` towards the robot (> 0) and
     offset along the bend line from PRESS_X.
     Returns ``(position, R)``; R is a 3x3 row-major matrix whose columns are the leg axes in world: x along the
@@ -289,36 +316,54 @@ def press_sheet_yaw(bend_k):
     return (math.pi, 0.0)[bend_k]
 
 
-def sheet_pose_on_press(bend_k, angle, previous=(0.0, 0.0), dx=0.0):
+def sheet_face_up(bend_k, dirs=None):
+    """Sheet face that is up on the press at bend ``bend_k``: +1 = the +z face, -1 = the -z face."""
+    return (bend_dirs() if dirs is None else dirs)[bend_k]
+
+
+def press_sheet_rotation(bend_k, dirs=None):
+    """Rotation of the sheet frame lying flat on the die before bend ``bend_k``.
+
+    The line to bend has its flange on the +y (backgauge) side. dir +1: yaw ``press_sheet_yaw``. dir -1: the sheet
+    is also turned over about its own y axis (-z up), which keeps that flange on the +y side. For the Z, going from
+    bend 0 to bend 1 is therefore a half turn about the bend-line direction (world x), not the yaw turn of the U.
+    """
+    yaw = rot_z(press_sheet_yaw(bend_k))
+    return yaw if sheet_face_up(bend_k, dirs) > 0 else mat_mul(yaw, rot_y(math.pi))
+
+
+def sheet_pose_on_press(bend_k, angle, previous=(0.0, 0.0), dx=0.0, dirs=None):
     """Pose of the BentSheet node during bend ``bend_k`` at loaded interior ``angle``.
 
-    ``previous``: bend angles theta already in the sheet. Returns ``(translation, R, bendAngles)``;
+    ``previous``: bend angles theta (>= 0) already in the sheet. Returns ``(translation, R, bendAngles)``;
     feed ``axis_angle(R)`` to the rotation field.
     """
     lines = bend_lines()
     x, y, z = press_point(angle, (lines[1] - lines[0]) / 2, L.SHEET_T / 2)
     angles = list(previous)
     angles[bend_k] = math.pi - angle
-    return (x + dx, y, z), mat_mul(rot_x(-(math.pi - angle) / 2), rot_z(press_sheet_yaw(bend_k))), angles
+    return (x + dx, y, z), mat_mul(rot_x(-(math.pi - angle) / 2), press_sheet_rotation(bend_k, dirs)), angles
 
 
 # ------------------------------------------------------------------ folded sheet geometry (BentSheet kinematics)
-def panel_edges(width=L.SHEET_W, lines=None):
+def panel_edges(width=None, lines=None):
     """Material y of the panel boundaries (blank centred on y = 0): -W/2, bend lines, +W/2."""
+    width = L.SHEET_W if width is None else width
     lines = bend_lines() if lines is None else lines
     return [-width / 2] + [b - width / 2 for b in lines] + [width / 2]
 
 
-def panel_transform(i, bend_angles, *, width=L.SHEET_W, thickness=L.SHEET_T, lines=None, radius=None,
-                    k_factor=K_FACTOR):
+def panel_transform(i, bend_angles, *, width=None, thickness=L.SHEET_T, lines=None, radius=None,
+                    k_factor=K_FACTOR, dirs=None):
     """Rigid transform (R, t) of panel ``i``: material point (x, y_m, z) -> sheet frame ``R p + t``.
 
     ``z`` is measured from the mid-thickness. Panel indices go towards +y; the central one (len(bends) // 2)
-    is fixed in the sheet frame.
+    is fixed in the sheet frame. ``bend_angles`` are magnitudes; ``dirs`` defaults to those of the current part.
     """
     edges = panel_edges(width, lines)
     radius = inside_radius() if radius is None else radius
     root = (len(edges) - 2) // 2
+    dirs = bend_dirs() if dirs is None else dirs
     rm = radius + thickness / 2  # arc radius at mid-thickness
     r = rot_x(0.0)
     t = (0.0, -(edges[root] + edges[root + 1]) / 2, 0.0)
@@ -327,9 +372,10 @@ def panel_transform(i, bend_angles, *, width=L.SHEET_W, thickness=L.SHEET_T, lin
         j = child - 1 if step > 0 else child        # bend between the child and its parent
         theta = bend_angles[j]
         ba = bend_allowance(theta, radius, thickness, k_factor)
-        centre = (0.0, edges[j + 1] - step * ba / 2, rm)
-        q = rot_x(step * theta)
-        origin = (0.0, edges[j + 1] + step * ba / 2, rm)  # flat position mapped onto the arc centre
+        d = -1 if dirs[j] < 0 else 1
+        centre = (0.0, edges[j + 1] - step * ba / 2, d * rm)
+        q = rot_x(step * d * theta)
+        origin = (0.0, edges[j + 1] + step * ba / 2, d * rm)  # flat position mapped onto the arc centre
         local_t = tuple(c - v for c, v in zip(centre, mat_vec(q, origin)))
         t = tuple(a + b for a, b in zip(mat_vec(r, local_t), t))
         r = mat_mul(r, q)
@@ -344,6 +390,6 @@ def sheet_point(i, x, y_m, z, bend_angles, **kw):
 
 def panel_pose(i, bend_angles, **kw):
     """Pose (position, R) in the sheet frame of the PANEL_i node: material centre of the nominal panel."""
-    edges = panel_edges(kw.get("width", L.SHEET_W), kw.get("lines"))
+    edges = panel_edges(kw.get("width"), kw.get("lines"))
     r, _ = panel_transform(i, bend_angles, **kw)
     return sheet_point(i, 0.0, (edges[i] + edges[i + 1]) / 2, 0.0, bend_angles, **kw), r

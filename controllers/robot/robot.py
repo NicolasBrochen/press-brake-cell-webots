@@ -9,6 +9,7 @@ PLC -> robot:  {"cmd": "job", "id": n, "steps": [...]}, {"cmd": "ack"} (answer t
                                  away), then drives back home along the very path it came by -> {"evt": "reset_done"}
 Steps (p/a/x = world pose of the gripper TCP: position, suction direction, long side of the cup field; cell_poses.py):
     {"t": "joint", "p", "a", "x", "seed": [6], "conf": [shoulder, elbow, wrist]}  or  {"t": "joint", "q": [6]}
+                                                          optional "speed": 0..1, gentler move (fragile grip)
     {"t": "lin", "p", "a", "x", "v": m/s}                 straight line; planned (and refused) before it starts
     {"t": "home"}
     {"t": "vac_on", "sheet": "SHEET_3", "channels": "BCD"}
@@ -27,11 +28,18 @@ Robot -> PLC:  {"evt": "ready"}, "gripped" {sheet, channels}, "released" {sheet,
                {"evt": "job_done", "id", "q", "tcp_err_mm": [x, y, z]}, {"evt": "error", "id", "step", "msg"}
 An error aborts the job: the arm stops where it is (still holding the part) and waits for a new job.
 
+`--part=Z` (controllerArgs) selects the part of layout.PARTS, otherwise the environment variable BENDING_PART or "U".
 `robot --test-plc` runs the test driver of worlds/test_robot.wbt instead (test_plc.py).
 """
 import json
 import math
+import os
 import sys
+
+# the part (layout.PARTS) must be chosen BEFORE layout is imported: the world gives it as --part=X
+for _arg in sys.argv[1:]:
+    if _arg.startswith("--part="):
+        os.environ["BENDING_PART"] = _arg[len("--part="):]
 
 if "--test-plc" in sys.argv:
     import test_plc
@@ -220,7 +228,7 @@ class CellRobot(Supervisor):
                     raise StepError("joint: q outside the limits")
             else:
                 q1 = P.solve(self.target(st), st.get("seed", self.q_cmd), self.base, st.get("conf"))
-            st["_move"] = P.JointMove(self.q_cmd, q1)
+            st["_move"] = P.JointMove(self.q_cmd, q1, max(0.05, min(1.0, float(st.get("speed", 1.0)))))
         elif t == "home":
             st["_move"] = P.JointMove(self.q_cmd, C.Q_HOME)
         elif t == "lin":

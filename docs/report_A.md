@@ -1,95 +1,96 @@
-# Rapport agent A — presse plieuse (CAO Amada)
+# Agent A report — press brake (Amada CAD)
 
-Le PROTO `PressBrake` est désormais généré depuis le STEP Amada, avec les mêmes devices, champs, DEF et origine. Le bâti
-procédural est abandonné. Le test Webots passe : 78 vérifications, 0 échec. À trancher par le maître (voir
-`docs/requests_A.md`) : **l'ouverture `RAM_OPEN` (200 mm demandés, 69 mm propres sur cette CAO)** et la hauteur
-`DIE_TOP_Z`.
+*French original: [report_A.fr.md](report_A.fr.md). Historical report: the punch length, heights and opening were changed
+later (see `report_A2.md`), and collision boxes were added (see `report_A3.md`).*
 
-## Fichiers
-| Fichier | Rôle |
+The `PressBrake` PROTO is now generated from the Amada STEP, with the same devices, fields, DEFs and origin. The
+procedural frame is gone. The Webots test passes: 78 checks, 0 failures. To be decided by the master (see
+`docs/requests_A.md`): **the opening `RAM_OPEN` (200 mm asked, 69 mm clean on this CAD)** and the height `DIE_TOP_Z`.
+
+## Files
+| File | Role |
 |---|---|
-| `tools/amada_to_meshes.py` | STEP → OBJ par groupe × couleur + `amada.json` + PROTO ; `--check` = balayage des axes |
-| `protos/PressBrake.proto` | **généré**, ne pas éditer |
-| `protos/meshes/amada/` | 26 OBJ (228 000 triangles, 11 Mo) et `amada.json` |
-| `controllers/press_brake/press_brake.py` | contrôleur : butée arrière, cycle d'un pli, verrouillages |
-| `controllers/press_brake/press_geometry.py` | cotes propres à la presse (lu aussi par `check_reach.py` et `test_plc.py`) |
-| `controllers/press_brake/motion.py` | profils à rampes en demi-cosinus |
-| `controllers/press_brake/check_clearance.py` | jeu tôle / presse sur les maillages (stdlib) |
+| `tools/amada_to_meshes.py` | STEP → one OBJ per group × colour + `amada.json` + PROTO; `--check` = sweep of the axes |
+| `protos/PressBrake.proto` | **generated**, do not edit |
+| `protos/meshes/amada/` | 26 OBJ (228,000 triangles, 11 MB) and `amada.json` |
+| `controllers/press_brake/press_brake.py` | controller: backgauge, one bend cycle, interlocks |
+| `controllers/press_brake/press_geometry.py` | press-specific dimensions (also read by `check_reach.py` and `test_plc.py`) |
+| `controllers/press_brake/motion.py` | motion profiles with half-cosine ramps |
+| `controllers/press_brake/check_clearance.py` | sheet / press clearance on the meshes (stdlib) |
 | `controllers/test_press/test_press.py`, `worlds/test_press.wbt` | test |
 
-Supprimés (caducs) : `controllers/press_brake/gen_proto.py` et `check_interference.py`.
+Removed (obsolete): `controllers/press_brake/gen_proto.py` and `check_interference.py`.
 
-## Ce qui vient de la CAO et ce qui est ajouté
-- Source : `cad/amada/Amada 100-3 Bending Machine.stp` (modèle communautaire, sans licence connue : ne rien publier).
-  942 solides, 259 gardés. Retirés : pédale, visserie, billes de roulement, pièces de moins de 25 mm.
-- Groupes rigides : bâti, coulisseau (avec tiges de vérin), chariot X, poutre R et doigts. Couleurs du STEP (reconverties
-  en sRGB). Pivots, axes et courses de chaque groupe dans `amada.json` (`groups`).
-- Pas de décimation (demandée par le brief) : tessellation grossière des pièces peu visibles et goulotte à câbles
-  remplacée par sa boîte, soit 228 000 triangles sans risque de fissurer les tôles planes.
-- Les `Akas` du STEP sont une **barrière laser AKAS** et non des brides de poinçon (le brief dit l'inverse).
-- **Procédural** : poinçon (150 mm, rayon `PUNCH_RADIUS`) et matrice V16 88° de 3,10 m. La matrice a un nez étroit
-  (±9,5 mm sur 13 mm de haut) pour laisser passer le talon des doigts.
-- **Pose CAO modifiée** (organes réglables) : les deux doigts sont ramenés à x = ±140 mm et avancés de 70 mm sur leur
-  coulisse (sinon le chariot bute sur les plaques d'extrémité des rails sous X = 90 mm) ; les têtes laser sont
-  descendues sous la pointe du poinçon.
+## What comes from the CAD and what is added
+- Source: `cad/amada/Amada 100-3 Bending Machine.stp` (community model, no known licence: publish nothing).
+  942 solids, 259 kept. Removed: foot pedal, fasteners, bearing balls, parts smaller than 25 mm.
+- Rigid groups: frame, ram (with the cylinder rods), X carriage, R beam and fingers. Colours of the STEP (converted back
+  to sRGB). Pivots, axes and travels of each group in `amada.json` (`groups`).
+- No decimation, although the brief asked for it: instead, coarse tessellation of the parts that are hardly seen and the
+  cable duct replaced by its box, i.e. 228,000 triangles with no risk of cracking the flat panels.
+- The `Akas` parts of the STEP are an **AKAS laser guard**, not punch clamps (the brief says the opposite).
+- **Procedural**: punch (150 mm, radius `PUNCH_RADIUS`) and V16 88° die, 3.10 m long. The die has a narrow nose
+  (±9.5 mm over 13 mm of height) to let the finger ledge pass.
+- **CAD pose changed** (adjustable parts): the two fingers are brought to x = ±140 mm and extended 70 mm on their slide
+  (otherwise the carriage hits the end plates of the rails below X = 90 mm); the laser heads are lowered to just below
+  the punch tip.
 
-## Interfaces (inchangées sauf mention)
-- Placement : `PressBrake { translation PRESS_X PRESS_BEND_Y 0 }` ; champs `translation`, `rotation`, `name`,
+## Interfaces (unchanged unless stated)
+- Placement: `PressBrake { translation PRESS_X PRESS_BEND_Y 0 }`; fields `translation`, `rotation`, `name`,
   `controller`.
-- Devices : `ram motor` / `ram sensor`, `backgauge x motor` / `sensor`, `backgauge r motor` / `sensor`, `press_tx`
-  (canal 4), `ram_tx` (canal 5), `press_rx` (canal 3).
-- DEF : `BEND_ORIGIN`, `DIE`, `RAM`, `PUNCH_TIP`, `BACKGAUGE_X`, `BACKGAUGE_R`, `FINGER_STOP_L`, `FINGER_STOP_R`.
-- Canal 3 : `{"cmd":"backgauge","x":m[,"r":m]}` ; `{"cmd":"bend","k":n,"angle":a}`, `a` = angle **intérieur** après
-  retour élastique.
-- Canal 4 : `ready`, `backgauge_at {x, r}`, `pinched {k, ram}`, `bent {k, ram, angle}`, `open {k}`, `error {cmd, msg}`.
-- Canal 5 : à chaque pas, de `bend` à `open` : `{"ram","k","phase","v"}` ; phases `approach, pinch, bend, hold,
-  release, return, open`. Les auditeurs passent par `bending.BendTracker`.
-- **Nouveaux verrouillages** : `x < 0.060` exige `r >= 0.012` (le talon passerait dans la matrice), n'est permis que
-  coulisseau ouvert, et interdit tout `bend` (doigts sous le poinçon). L'axe R monte avant d'entrer dans cette zone et
-  descend après en être sorti.
+- Devices: `ram motor` / `ram sensor`, `backgauge x motor` / `sensor`, `backgauge r motor` / `sensor`, `press_tx`
+  (channel 4), `ram_tx` (channel 5), `press_rx` (channel 3).
+- DEFs: `BEND_ORIGIN`, `DIE`, `RAM`, `PUNCH_TIP`, `BACKGAUGE_X`, `BACKGAUGE_R`, `FINGER_STOP_L`, `FINGER_STOP_R`.
+- Channel 3: `{"cmd":"backgauge","x":m[,"r":m]}`; `{"cmd":"bend","k":n,"angle":a}`, `a` = **interior** angle after
+  springback.
+- Channel 4: `ready`, `backgauge_at {x, r}`, `pinched {k, ram}`, `bent {k, ram, angle}`, `open {k}`, `error {cmd, msg}`.
+- Channel 5: at every step from `bend` to `open`: `{"ram","k","phase","v"}`; phases `approach, pinch, bend, hold,
+  release, return, open`. Listeners go through `bending.BendTracker`.
+- **New interlocks**: `x < 0.060` requires `r >= 0.012` (the ledge would run into the die), is allowed only with the ram
+  open, and forbids any `bend` (fingers under the punch). The R axis rises before entering this zone and comes down after
+  leaving it.
 
-## Faits vérifiés
-Entrées : `bending.py` sha256 `4fe3ba72…c1472ca8`, `layout.py` `f3ab6fca…3a17b` (flan 400 × 300, ailes 60 mm).
+## Verified facts
+Inputs: `bending.py` sha256 `4fe3ba72…c1472ca8`, `layout.py` `f3ab6fca…3a17b` (blank 400 × 300, flanges 60 mm).
 
-- `webots --batch --mode=fast --no-rendering --stdout --stderr worlds/test_press.wbt` : 78 vérifications, 0 échec, code
-  de sortie 0 à 8, 16 et 32 ms. Aucun avertissement ; contre-épreuve avec un OBJ retiré : Webots le signale, donc les
-  maillages sont bien chargés.
-- `ram` au point bas : -4,196 mm (90°) et -1,116 mm (135° intérieur). `BendTracker` retrouve 90,011° et 135,007°.
-  Cycle : 5,71 s et 5,39 s à 16 ms.
-- `python3 controllers/press_brake/check_clearance.py` : 0 croisement sur les deux plis et à la remontée ; coulisseau
-  CAO à 50 mm au moins de la tôle (pli 2) ; bord arrière du flan à 60,00 mm, sur la butée.
-- Ouverture du coulisseau CAO (`... tools/amada_to_meshes.py <step> protos/meshes/amada --ram-top`, pas de 5 mm) :
-  **propre jusqu'à `ram` = 69 mm seulement, alors que `RAM_OPEN` = 200 mm**. Au-delà, vraies pénétrations, non
-  corrigées :
-  - dès 74 mm, le corps du coulisseau entre dans les corps de vérin et leurs bagues (butée mécanique de cette CAO) ;
-  - dès 159 mm, des pièces du coulisseau traversent les capots rouges des vérins.
-  Les mouvements étant cinématiques, la simulation fonctionne quand même. Dans mon rendu hors ligne à 200 mm (une seule
-  vue, extrémité gauche), rien ne traverse visiblement.
-- Balayage des trois axes (`--check`, 33 poses, booléens OpenCascade, seuil 500 mm³ au-delà de la pose CAO) : 30 paires.
-  - Coulisseau contre vérins et capots : voir ci-dessus.
-  - Tiges de vérin contre corps et raccords : artefact de modélisation (pas d'alésage assez profond), interne au vérin.
-  - Poinçon contre tête de doigt à `x = 0.030`, `ram` au point bas : état interdit par le verrouillage (testé).
-  - Aucune collision entre la butée arrière et le bâti sur ses courses.
+- `webots --batch --mode=fast --no-rendering --stdout --stderr worlds/test_press.wbt`: 78 checks, 0 failures, exit
+  status 0 at 8, 16 and 32 ms. No warning; counter-test with one OBJ removed: Webots reports it, so the meshes really are
+  loaded.
+- `ram` at the lowest point: -4.196 mm (90°) and -1.116 mm (135° interior). `BendTracker` gets back 90.011° and
+  135.007°. Cycle: 5.71 s and 5.39 s at 16 ms.
+- `python3 controllers/press_brake/check_clearance.py`: 0 crossing on both bends and on the return stroke; CAD ram at
+  least 50 mm from the sheet (bend 2); back edge of the blank at 60.00 mm, on the stop.
+- Opening of the CAD ram (`... tools/amada_to_meshes.py <step> protos/meshes/amada --ram-top`, 5 mm step):
+  **clean only up to `ram` = 69 mm, while `RAM_OPEN` = 200 mm**. Above that, real penetrations, not corrected:
+  - from 74 mm, the ram body enters the cylinder bodies and their rings (mechanical top of this CAD);
+  - from 159 mm, parts of the ram cross the red cylinder covers.
+  Motions being kinematic, the simulation works anyway. In my offline render at 200 mm (one view only, left end),
+  nothing visibly shows through.
+- Sweep of the three axes (`--check`, 33 poses, OpenCascade booleans, threshold 500 mm³ above the CAD pose): 30 pairs.
+  - Ram against cylinders and covers: see above.
+  - Cylinder rods against bodies and fittings: modelling artefact (no bore deep enough), inside the cylinder.
+  - Punch against a finger head at `x = 0.030`, `ram` at the lowest point: state forbidden by the interlock (tested).
+  - No collision between the backgauge and the frame over its travels.
 
-## Encombrement (repère monde, `DIE_TOP_Z` = 1,00)
-- Hors tout : x -2,28 à +2,04, y 0,02 à 2,47, z -0,09 à 2,93 (pieds 93 mm sous le sol).
-- Flasques en x = ±1,25 à ±1,60 ; face avant de la table y = 0,94 sous z = 0,89.
-- Pupitre : x -2,28 à -1,81, y 0,02 à 0,49, z 1,14 à 1,76. Rampe d'éclairage : x -0,49 à +0,70, dès y 0,34, z ≥ 2,09.
-- Pour le préhenseur (|x| < 0,6, devant la ligne de pli) : poinçon ±10 mm jusqu'à 150 mm au-dessus de la pointe ; puis
-  coulisseau CAO à 25 mm (150–170 mm), 34 mm (170–190 mm) et 51 mm (190–300 mm) devant la ligne de pli.
+## Envelope (world frame, `DIE_TOP_Z` = 1.00)
+- Overall: x -2.28 to +2.04, y 0.02 to 2.47, z -0.09 to 2.93 (feet 93 mm below the floor).
+- Side frames at x = ±1.25 to ±1.60; front face of the table y = 0.94 below z = 0.89.
+- Control pendant: x -2.28 to -1.81, y 0.02 to 0.49, z 1.14 to 1.76. Lamp bar: x -0.49 to +0.70, from y 0.34, z ≥ 2.09.
+- For the gripper (|x| < 0.6, in front of the bend line): punch ±10 mm up to 150 mm above the tip; then CAD ram 25 mm
+  (150–170 mm), 34 mm (170–190 mm) and 51 mm (190–300 mm) in front of the bend line.
 
-## Suppositions et limites
-- **Jamais vu dans le rendu Webots** : l'aspect n'a été contrôlé qu'avec un rendu logiciel hors ligne des mêmes
-  maillages. À regarder par le maître (couleurs, transparence des plexis, ombres).
-- La ligne de pli (x STEP = 7,75 mm) est déduite du centrage de la languette du porte-poinçon et de la fente du
-  porte-matrice : aucune cote constructeur.
-- Course, vitesses, accélérations et pauses : choix plausibles, non tirés d'Amada.
-- Aucun `Physics`. `boundingObject` : bâti, table, porte-matrice, matrice, armoire, pupitre. **Rien sur le coulisseau,
-  le poinçon ni la butée** : Webots ne détecte pas une collision du robot avec eux (`check_reach.py` les vérifie hors
-  ligne par les maillages).
-- Barrière AKAS décorative, aucune fonction de sécurité.
+## Assumptions and limits
+- **Never seen in the Webots renderer**: the appearance was only checked with an offline software render of the same
+  meshes. To be looked at by the master (colours, transparency of the guards, shadows).
+- The bend line (STEP x = 7.75 mm) is deduced from the centring of the punch-holder tongue and of the die-holder slot:
+  no manufacturer dimension.
+- Stroke, speeds, accelerations and dwells: plausible choices, not taken from Amada.
+- No `Physics`. `boundingObject` on: frame, table, die holder, die, cabinet, pendant. **Nothing on the ram, the punch or
+  the backgauge**: Webots does not detect a collision of the robot with them (`check_reach.py` checks them offline on the
+  meshes).
+- The AKAS guard is decorative, no safety function.
 
-## Points ouverts
-- Cote de butée minimale pour plier : 60 mm, exactement la valeur actuelle de `BENDS.dist` (demande 3).
-- `check_reach.py` (agent C) lit la structure du PROTO : à relancer après toute régénération.
-- Suivi de tôle : extrapoler avec `ram + v * retard` évite environ 0,3 mm d'erreur sur `ram`.
+## Open points
+- Smallest backgauge distance to bend: 60 mm, exactly the current value of `BENDS.dist` (request 3).
+- `check_reach.py` (agent C) reads the structure of the PROTO: run it again after any regeneration.
+- Sheet following: extrapolating with `ram + v * delay` avoids about 0.3 mm of error on `ram`.

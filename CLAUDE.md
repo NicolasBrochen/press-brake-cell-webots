@@ -1,61 +1,63 @@
-# Cellule de pliage robotisée (Webots R2025a)
+# Robotised bending cell (Webots R2025a)
 
-Un robot UR20 (CAO officielle, `protos/UR20Cad.proto`) avec une ventouse prend des flans de tôle (400 x 300 x 2 mm,
-acier) sur une pile, les recentre sur une table de centrage, les présente à une presse plieuse contre la butée
-arrière, accompagne la tôle pendant le pliage (suivi de tôle), plie un profilé en U (deux plis à 90 deg, retournement
-de 180 deg entre les deux) et dépose la pièce sur une palette.
+*French original: [CLAUDE.fr.md](CLAUDE.fr.md)*
 
-## Organisation (lire avant de travailler)
-- Session maître (Opus, volet herdr wD:p1) : coordonne, possède `controllers/common/layout.py`, `tools/gen_world.py`,
-  `controllers/cell_plc/`, `worlds/`, l'intégration et la validation. Seule elle lance Webots avec le MCP ou Webots
-  Windows. Les agents peuvent lancer Webots Linux en mode batch sans rendu (`webots --batch --mode=fast
-  --no-rendering --stdout --stderr <monde>`) sur leurs propres mondes de test dans `worlds/test_*.wbt`.
-- Agent A (wD:p5) : presse plieuse — `protos/PressBrake.proto`, `controllers/press_brake/`, `worlds/test_press.wbt`.
-- Agent B (wD:p6) : tôle et géométrie du pliage — `protos/BentSheet.proto`, `controllers/common/bending.py`,
+A UR20 robot (official CAD, `protos/UR20Cad.proto`) with a vacuum gripper takes sheet blanks (400 x 300 x 2 mm,
+steel) from a stack, re-centres them on a centring table, presents them to a press brake against the backgauge,
+accompanies the sheet during bending (sheet following), bends a U channel (two 90 deg bends, 180 deg turn between
+them) and puts the part on a pallet.
+
+## Organisation (read before working)
+- Master session (Opus, herdr pane wD:p1): coordinates, owns `controllers/common/layout.py`, `tools/gen_world.py`,
+  `controllers/cell_plc/`, `worlds/`, integration and validation. Only it runs Webots with the MCP or Webots for
+  Windows. Agents may run Linux Webots in batch mode without rendering (`webots --batch --mode=fast
+  --no-rendering --stdout --stderr <world>`) on their own test worlds in `worlds/test_*.wbt`.
+- Agent A (wD:p5): press brake — `protos/PressBrake.proto`, `controllers/press_brake/`, `worlds/test_press.wbt`.
+- Agent B (wD:p6): sheet and bending geometry — `protos/BentSheet.proto`, `controllers/common/bending.py`,
   `tests/test_bending.py`, `worlds/test_sheet.wbt`.
-- Agent C (wD:p7) : robot — `controllers/robot/` (cinématique UR20, exécution des jobs, ventouse),
+- Agent C (wD:p7): robot — `controllers/robot/` (UR20 kinematics, job execution, vacuum),
   `protos/SheetVacuumGripper.proto`, `tools/check_reach.py`, `worlds/test_robot.wbt`.
-- Ne modifier que ses propres fichiers. Pour une cote de `layout.py` à changer ou une interface à ajuster : le
-  demander au maître (fichier `docs/requests_<agent>.md`, une demande par paragraphe). Pas de commit git (le maître
-  committe).
-- Chaque agent termine par un rapport `docs/report_<A|B|C>.md` : faits vérifiés (commandes lancées, résultats
-  chiffrés) séparés des suppositions, fichiers créés, interfaces exposées, points ouverts.
+- Only modify your own files. For a dimension of `layout.py` to change or an interface to adjust: ask the master (file
+  `docs/requests_<agent>.md`, one request per paragraph). No git commit (the master commits).
+- Each agent ends with a report `docs/report_<A|B|C>.md`: verified facts (commands run, figures) separated from
+  assumptions, files created, interfaces exposed, open points.
 
 ## Conventions
-- Repère monde, unités, cotes : `controllers/common/layout.py` (source unique, jamais de cote recopiée en dur).
-- Python 3, sans dépendance hors stdlib dans les contrôleurs (numpy autorisé dans `tools/` et `tests/` via
-  `uv run --no-project --with numpy`). Docstrings et commentaires en anglais dans le code.
-- Les PROTO procéduraux (presse, ventouse) doivent pouvoir être remplacés plus tard par la CAO du fabricant sans
-  changer les interfaces (noms des devices, des champs et des DEF ci-dessous).
+- World frame, units, dimensions: `controllers/common/layout.py` (single source, never a dimension copied by hand).
+- Python 3, no dependency outside the stdlib in controllers (numpy allowed in `tools/` and `tests/` via
+  `uv run --no-project --with numpy`). Docstrings and comments in English in the code.
+- The procedural PROTOs (press, vacuum gripper) must be replaceable later by the manufacturer CAD without changing the
+  interfaces (device, field and DEF names below).
 
 ## Interfaces
-Messages JSON par Emitter / Receiver (une chaîne JSON par paquet).
-- Automate -> robot, canal 1 ; robot -> automate, canal 2. Même format que la cellule de tournage :
-  `{"cmd": "job", "id": n, "steps": [...]}` ; étapes `joint` (cible en pose monde p/a/x ou `q`), `lin` (v en m/s),
-  `vac_on`, `vac_off`, `follow` (suivi de tôle : `{"t": "follow", "bend": k}`), `req`/`evt` ; événements
+JSON messages over Emitter / Receiver (one JSON string per packet).
+- PLC -> robot, channel 1; robot -> PLC, channel 2. Same format as the turning cell:
+  `{"cmd": "job", "id": n, "steps": [...]}`; steps `joint` (target as world pose p/a/x or `q`), `lin` (v in m/s),
+  `vac_on`, `vac_off`, `follow` (sheet following: `{"t": "follow", "bend": k}`), `req`/`evt`; events
   `{"evt": "job_done"|"gripped"|"released"|"error"|"ready", ...}`.
-- Automate -> presse, canal 3 ; presse -> automate, canal 4 :
-  `{"cmd": "backgauge", "x": m}` -> `{"evt": "backgauge_at"}` ; `{"cmd": "bend", "k": n, "angle": rad}` ->
-  `{"evt": "pinched"}` (tôle pincée), `{"evt": "bent"}` (fin de descente), `{"evt": "open"}` (coulisseau remonté).
-- Presse -> robot et tôle, canal 5 (diffusion à chaque pas pendant un pli) : `{"ram": z_tip_above_die, "k": n}`.
-  Le robot en déduit l'angle de pli et la pose de suivi avec `bending.py` ; la tôle (supervisor) aussi.
-- Tôle `BentSheet` : DEF `SHEET` ; champ `bendAngles` (MFFloat, rad, un par pli, 0 = plat) piloté par le superviseur ;
-  `getFromProtoDef("PANEL_<i>")` pour les panneaux. La ventouse « colle » la tôle par le superviseur (pas de vrai vide).
-- `bending.py` (fonctions pures, testées) : `angle_from_penetration(p)`, `penetration_for_angle(a)`,
-  `follow_pose(bend_k, angle, grip_offset)` -> pose monde du point de préhension, `flat_pattern()` -> cotes du flan.
+- PLC -> press, channel 3; press -> PLC, channel 4:
+  `{"cmd": "backgauge", "x": m}` -> `{"evt": "backgauge_at"}`; `{"cmd": "bend", "k": n, "angle": rad}` ->
+  `{"evt": "pinched"}` (sheet clamped), `{"evt": "bent"}` (end of the downstroke), `{"evt": "open"}` (ram back up).
+- Press -> robot and sheet, channel 5 (broadcast at every step during a bend): `{"ram": z_tip_above_die, "k": n}`.
+  The robot derives the bend angle and the following pose from it with `bending.py`; the sheet (supervisor) too.
+- Sheet `BentSheet`: DEF `SHEET`; field `bendAngles` (MFFloat, rad, one per bend, 0 = flat) driven by the supervisor;
+  `getFromProtoDef("PANEL_<i>")` for the panels. The vacuum gripper "sticks" the sheet through the supervisor (no real
+  vacuum).
+- `bending.py` (pure functions, tested): `angle_from_penetration(p)`, `penetration_for_angle(a)`,
+  `follow_pose(bend_k, angle, grip_offset)` -> world pose of the gripping point, `flat_pattern()` -> blank dimensions.
 
-## Décisions du maître (2026-12-07) — font foi
-- Angles : `angle_from_penetration`, `penetration_for_angle`, `follow_pose` et la commande `bend` prennent l'angle
-  INTÉRIEUR (π = plat) ; l'automate envoie `math.pi - BENDS[k]["angle"]`. `bendAngles` = π - angle intérieur.
-  `k` commence à 0 partout (commande `bend`, canal 5, étape `follow`). `p = -ram`. Tout auditeur du canal 5 passe par
-  `bending.BendTracker` (un par pli). Après un changement de `bendAngles`, reprendre les handles `PANEL_i`.
-- Tôle : sans physique. Tant que le robot la tient, il écrit seul sa pose et `bendAngles` ; sinon l'automate
-  (pile, centrage, palette) la place par superviseur.
-- Préhenseur : PROTO `SheetVacuumGripper` (OnRobot VGP20), `vac_on` avec `channels` ("ABCD", "BCD", "CD").
-  Tôle tenue PAR DESSOUS à la presse ; déroulé : pile -> poste de centrage ajouré -> reprise par dessous -> pli 1 ->
-  poste -> pli 2 -> pièce retournée sur palette (3 colonnes x 2 rangées x 3 couches, U fond en haut).
-- `follow` se termine au paquet `phase = "open"` ; événements `following` puis `followed`. L'automate n'envoie `bend`
-  à la presse qu'après `following`, et attend `open` avant le retrait. Erreur : job abandonné, robot arrêté.
-- Presse : canal 4 `ready`, `error {cmd,msg}`, `k` répété ; canal 3 `backgauge` avec `r` optionnel ; canal 5 champs
-  `phase` et `v`. Butée minimale pour plier : x >= 0.060. `RAM_OPEN = 0.105` (poinçon raccourci), `DIE_TOP_Z = 1.0925`.
-- Maillages Amada et OnRobot : licences non vérifiées, exclus de git (`.gitignore`), jamais publiés.
+## Master decisions (2026-12-07) — authoritative
+- Angles: `angle_from_penetration`, `penetration_for_angle`, `follow_pose` and the `bend` command take the INTERIOR
+  angle (π = flat); the PLC sends `math.pi - BENDS[k]["angle"]`. `bendAngles` = π - interior angle.
+  `k` starts at 0 everywhere (`bend` command, channel 5, `follow` step). `p = -ram`. Every listener of channel 5 goes
+  through `bending.BendTracker` (one per bend). After a change of `bendAngles`, get the `PANEL_i` handles again.
+- Sheet: no physics. While the robot holds it, only the robot writes its pose and `bendAngles`; otherwise the PLC
+  (stack, centring, pallet) places it by supervisor.
+- Gripper: PROTO `SheetVacuumGripper` (OnRobot VGP20), `vac_on` with `channels` ("ABCD", "BCD", "CD").
+  Sheet held FROM BELOW at the press; sequence: stack -> open centring station -> regrip from below -> bend 1 ->
+  station -> bend 2 -> part turned over onto the pallet (3 columns x 2 rows x 3 layers, U web up).
+- `follow` ends on the packet `phase = "open"`; events `following` then `followed`. The PLC only sends `bend` to the
+  press after `following`, and waits for `open` before the retract. Error: job abandoned, robot stopped.
+- Press: channel 4 `ready`, `error {cmd,msg}`, `k` repeated; channel 3 `backgauge` with optional `r`; channel 5 fields
+  `phase` and `v`. Minimum backgauge to bend: x >= 0.060. `RAM_OPEN = 0.105` (shortened punch), `DIE_TOP_Z = 1.0925`.
+- Amada and OnRobot meshes: licences not verified, excluded from git (`.gitignore`), never published.

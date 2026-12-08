@@ -1,50 +1,51 @@
-# Demandes de l'agent A (presse) à la session maître
+# Requests of agent A (press) to the master session
 
-**0. PRIORITÉ : `RAM_OPEN = 0.20` dépasse ce que la CAO permet.** Avec le poinçon de 150 mm et la matrice de 46 mm, le
-coulisseau Amada ne s'ouvre proprement que jusqu'à **69 mm** ; il entre dans les corps de vérin dès 74 mm et traverse
-les capots dès 159 mm. La simulation tourne quand même (axes cinématiques). Contrainte qui dimensionne le choix : après
-chaque pli, l'aile arrière (environ 62 mm extérieur, demande 6 de B) doit repasser sous la pointe du poinçon à
-l'évacuation, donc 69 mm ne laisse qu'environ 7 mm. À demander à C : la marge nécessaire à son dégagement. Choix :
-(a) garder 0,20 et accepter les pénétrations ; (b) `RAM_OPEN = 0.068`, marge très faible ; (c) je raccourcis le poinçon
-(chaque mm retiré au poinçon ou à la matrice ajoute 1 mm d'ouverture propre ; environ 110 mm de poinçon donnerait
-109 mm), avec moins de place pour le préhenseur (C devra revérifier). Pour (a) ou (b) rien à reconvertir : régénération
-du point 6. Pour (c), conversion complète depuis le STEP.
+*French original: [requests_A.fr.md](requests_A.fr.md)*
 
-**1. Hauteur de matrice : `DIE_TOP_Z` à trancher.** Avec la CAO Amada, le dessus du porte-matrice est à 1,047 m du sol ;
-avec la matrice (46 mm), la cote naturelle du dessus de matrice est **1,0925 m**. Avec `DIE_TOP_Z = 1.00` (valeur
-actuelle, respectée), la machine est enfoncée de 93 mm dans le sol, comme en fosse. Soit tu gardes 1,00, soit tu passes
-à 1,0925 (à faire valider par C), puis tu régénères le PROTO (point 6).
+**0. PRIORITY: `RAM_OPEN = 0.20` exceeds what the CAD allows.** With the 150 mm punch and the 46 mm die, the Amada ram
+only opens cleanly up to **69 mm**; it enters the cylinder bodies from 74 mm and goes through the covers from 159 mm.
+The simulation runs anyway (kinematic axes). Constraint that drives the choice: after each bend the rear flange (about
+62 mm outer, request 6 of B) must pass back under the punch tip when the part is taken out, so 69 mm leaves only about
+7 mm. To ask C: the margin needed for the clearance. Choices: (a) keep 0.20 and accept the penetrations; (b)
+`RAM_OPEN = 0.068`, very small margin; (c) I shorten the punch (each mm removed from the punch or the die adds 1 mm of
+clean opening; about 110 mm of punch would give 109 mm), with less room for the gripper (C will have to check again).
+For (a) or (b) nothing to convert again: regeneration of point 6. For (c), full conversion from the STEP.
 
-**2. Encombrement pour `gen_world.py` et la cellule** (repère monde, `DIE_TOP_Z = 1.00`) : hors tout x -2,28 à +2,04,
-y 0,02 à 2,47, z -0,09 à 2,93. Le pupitre (x -2,28 à -1,81, y 0,02 à 0,49, z 1,14 à 1,76) avance vers le robot côté
-gauche. La rampe d'éclairage (x -0,49 à +0,70, à partir de y 0,34, z 2,09 à 2,93) surplombe la zone robot : à
-transmettre à C, avec la face avant de la table à y = 0,94 (sous z = 0,89). La pédale du STEP est retirée (elle tombait
-sous la table de centrage).
+**1. Die height: `DIE_TOP_Z` to be decided.** With the Amada CAD, the top of the die holder is 1.047 m above the floor;
+with the die (46 mm), the natural height of the die top is **1.0925 m**. With `DIE_TOP_Z = 1.00` (current value,
+respected), the machine is sunk 93 mm into the floor, as in a pit. Either you keep 1.00, or you move to 1.0925 (to be
+validated by C), then you regenerate the PROTO (point 6).
 
-**3. Cote de butée minimale pour un pli : 60 mm.** Le talon CAO des doigts dépasse de 50 mm devant la face d'appui. La
-presse refuse un `bend` si `x < 0.060`. `BENDS.dist = 0.060` passe, tout juste. Si tu acceptes la demande 6 de l'agent B
-(`dist` ≈ 57,97 mm), **préviens-moi avant** : il faudra raccourcir le talon dans le convertisseur.
+**2. Footprint for `gen_world.py` and the cell** (world frame, `DIE_TOP_Z = 1.00`): overall x -2.28 to +2.04,
+y 0.02 to 2.47, z -0.09 to 2.93. The console (x -2.28 to -1.81, y 0.02 to 0.49, z 1.14 to 1.76) protrudes towards the
+robot on the left side. The light bar (x -0.49 to +0.70, from y 0.34, z 2.09 to 2.93) overhangs the robot area: to be
+passed on to C, with the front face of the table at y = 0.94 (below z = 0.89). The foot pedal of the STEP is removed
+(it fell under the centring table).
 
-**4. Angle de la commande `bend` (à confirmer, CLAUDE.md à préciser).** `{"cmd": "bend", "k": n, "angle": a}` : `a` est
-l'angle **intérieur** voulu après retour élastique (pi = plat), comme dans `bending.py`. L'automate envoie
-`bending.interior_from_bend(BENDS[k]["angle"])`. `k` : la presse le renvoie tel quel.
+**3. Minimum backgauge position for a bend: 60 mm.** The CAD heel of the fingers protrudes 50 mm in front of the stop
+face. The press refuses a `bend` if `x < 0.060`. `BENDS.dist = 0.060` passes, just. If you accept request 6 of agent B
+(`dist` ≈ 57.97 mm), **warn me first**: the heel will have to be shortened in the converter.
 
-**5. Compléments d'interface à inscrire dans CLAUDE.md.** Canal 4 : `{"evt": "ready"}` au démarrage,
-`{"evt": "error", "cmd", "msg"}` pour toute commande refusée, `k` répété dans `pinched` / `bent` / `open`. Canal 3 :
-champ optionnel `r` de `backgauge`. Canal 5 : champs `phase` et `v` en plus ; la presse diffuse aussi à la remontée,
-tout auditeur passe par `bending.BendTracker`. Verrouillages : pas de `bend` pendant un cycle, un mouvement de butée ou
-avec `x < 0.060` ; pas de `backgauge` entre `bend` et `bent` ; `x < 0.060` seulement coulisseau ouvert et avec
-`r >= 0.012`.
+**4. Angle of the `bend` command (to be confirmed, CLAUDE.md to be made precise).**
+`{"cmd": "bend", "k": n, "angle": a}`: `a` is the **interior** angle wanted after springback (pi = flat), as in
+`bending.py`. The PLC sends `bending.interior_from_bend(BENDS[k]["angle"])`. `k`: the press returns it unchanged.
 
-**6. Régénération.** Après un changement de `layout.py`, de `press_geometry.py` ou de `bending.DIE_SHOULDER_RADIUS` :
-`python3 tools/amada_to_meshes.py - protos/meshes/amada --proto protos/PressBrake.proto --from-json` (stdlib). Cette
-commande remplace `gen_proto.py`, supprimé (à signaler à B, qui le cite). Si le convertisseur répond qu'une cote a
-changé (`finger_x`, `punch_h`, `die_body_h`), relancer la conversion complète depuis le STEP (voir son en-tête).
+**5. Interface additions to write into CLAUDE.md.** Channel 4: `{"evt": "ready"}` at start-up,
+`{"evt": "error", "cmd", "msg"}` for any refused command, `k` repeated in `pinched` / `bent` / `open`. Channel 3:
+optional field `r` of `backgauge`. Channel 5: additional fields `phase` and `v`; the press also broadcasts on the way
+up, every listener goes through `bending.BendTracker`. Interlocks: no `bend` during a cycle, a backgauge move or with
+`x < 0.060`; no `backgauge` between `bend` and `bent`; `x < 0.060` only with the ram open and `r >= 0.012`.
 
-**7. Licence : à faire avant ton commit.** `protos/meshes/amada/` dérive d'un modèle communautaire sans licence connue.
-`.gitignore` exclut `cad/` mais **pas** ce dossier : sans ajout de la ligne `protos/meshes/amada/`, les maillages seront
-committés. Ne les inclure dans aucun dépôt ou export public.
+**6. Regeneration.** After a change of `layout.py`, `press_geometry.py` or `bending.DIE_SHOULDER_RADIUS`:
+`python3 tools/amada_to_meshes.py - protos/meshes/amada --proto protos/PressBrake.proto --from-json` (stdlib). This
+command replaces `gen_proto.py`, which was removed (to be reported to B, who cites it). If the converter answers that a
+dimension has changed (`finger_x`, `punch_h`, `die_body_h`), run the full conversion from the STEP again (see its
+header).
 
-**8. (Mission A2) Verrouillage à ajouter aux « Décisions du maître ».** Avec `RAM_OPEN = 0.105`, un doigt relevé sous le
-poinçon le toucherait : pour `x < 0.060`, la presse exige `0.012 <= r <= 0.0897` et répond `error` sinon. Les demandes
-0 et 1 sont closes (appliquées, voir `report_A2.md`).
+**7. Licence: to be done before your commit.** `protos/meshes/amada/` derives from a community model with no known
+licence. `.gitignore` excludes `cad/` but **not** this folder: without adding the line `protos/meshes/amada/`, the
+meshes will be committed. Include them in no public repository or export.
+
+**8. (Mission A2) Interlock to add to the "Master decisions".** With `RAM_OPEN = 0.105`, a raised finger under the
+punch would touch it: for `x < 0.060`, the press requires `0.012 <= r <= 0.0897` and answers `error` otherwise.
+Requests 0 and 1 are closed (applied, see `report_A2.md`).

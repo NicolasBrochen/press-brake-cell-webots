@@ -23,11 +23,26 @@ RAM_FAST, RAM_BEND, RAM_RETURN = 0.15, 0.010, 0.15   # m/s: fast approach, bendi
 BACKGAUGE_RANGE = (0.03, 0.50)         # backgauge finger stop position behind the bend line (m, +y)
 
 # ---------------------------------------------------------------- part: U channel from a flat blank
-SHEET_L, SHEET_W, SHEET_T = 0.400, 0.300, 0.002     # blank length (along x), width (along y when laid), thickness
+SHEET_L, SHEET_W, SHEET_T = 0.400, None, 0.002     # SHEET_W: set per part below (PART_BLANK_W)     # blank length (along x), width (along y when laid), thickness
                                                    # (web 180 mm: the VGP20 cup field, 159 x 239 mm, fits on it)
 SHEET_DENSITY = 7850.0                             # steel S235, kg/m3 -> 1.88 kg
-BENDS = [dict(dist=0.060, angle=math.radians(90)),   # bend 1: 60 mm from one long edge, 90 deg
-         dict(dist=0.060, angle=math.radians(90))]   # bend 2: 60 mm from the other long edge (after a 180 deg turn)
+# Part catalogue: each bend = distance of its line from a long edge of the blank, target angle (deg of bend, 90 = right
+# angle) and direction (+1 = flange rises towards the punch side as in the U channel, -1 = opposite direction, the
+# sheet must be turned over between the bends). The cell produces PARTS[PART]; PART can be overridden by the
+# environment variable BENDING_PART ("U" or "Z") for tests.
+PARTS = {
+    "U": [dict(dist=0.060, angle=math.radians(90), dir=+1),     # U channel: web 180 mm, flanges 60 mm, same side
+          dict(dist=0.060, angle=math.radians(90), dir=+1)],
+    "Z": [dict(dist=0.060, angle=math.radians(90), dir=+1),     # Z profile: same flanges, bent to opposite sides
+          dict(dist=0.060, angle=math.radians(90), dir=-1)],
+}
+import os as _os                                                 # noqa: E402
+PART = _os.environ.get("BENDING_PART", "U")
+BENDS = PARTS[PART]
+# blank width per part: U 300 mm (web 180 mm) ; Z 395 mm (web 275 mm: 235 mm let wrist 2 hit the press table, report_C5; so that the VGP20 holds the web from below at
+# bend 2 with several channels, as for the U - master decision 2026-12-08, option 1 of report_C4)
+PART_BLANK_W = {"U": 0.300, "Z": 0.395}
+SHEET_W = PART_BLANK_W[PART]
 
 # ---------------------------------------------------------------- stations
 STACK = (-1.00, -0.35, 0.75)           # blank stack: x, y of its centre, z of the table top

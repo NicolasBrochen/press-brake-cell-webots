@@ -1,35 +1,36 @@
-# Rapport B3 : lancement Windows et README
+# Report B3: Windows launcher and README
 
-## Fichiers
-- `tools/run_windows.sh` : copie le projet dans `%LOCALAPPDATA%\Temp\plieuse-build` et lance Webots Windows.
-  `--batch` : sans rendu ; `--copy-only` (ajouté) : copie seule. Sans option : fenêtre en temps réel.
-- `README.md` (français).
-- `docs/requests_B.md` : demande 10 ajoutée (`.gitignore`).
+*French original: [report_B3.fr.md](report_B3.fr.md)*
 
-## Faits vérifiés
-- `tools/run_windows.sh --copy-only` : copie en 1 s, 118 Mo avec les deux STEP, sans `__pycache__`.
-- `tools/run_windows.sh --batch` : **code 0**, 46 s réelles. 6 pièces, cycle 78,2 / 78,5 / 78,9 s, plis 89,99°,
-  `faults: none ; arm contacts: 0`, aucune ligne WARNING ni ERROR, aucun processus Webots restant.
-- Option inconnue : message d'usage, code 1.
-- Commandes citées dans le README : `pytest` (53 passed), `ur20_kin.py`, `check_clearance.py` (0 croisement),
-  `check_reach.py` (ALL CHECKS PASSED), `test_sheet.wbt` (PASS). `bending_cell.wbt` était identique à la sortie de
+## Files
+- `tools/run_windows.sh`: copies the project to `%LOCALAPPDATA%\Temp\plieuse-build` and runs Webots for Windows.
+  `--batch`: without rendering; `--copy-only` (added): copy only. Without option: window in real time.
+- `README.md` (French).
+- `docs/requests_B.md`: request 10 added (`.gitignore`).
+
+## Verified facts
+- `tools/run_windows.sh --copy-only`: copy in 1 s, 118 MB with the two STEP files, without `__pycache__`.
+- `tools/run_windows.sh --batch`: **status 0**, 46 s wall time. 6 parts, cycle 78.2 / 78.5 / 78.9 s, bends 89.99°,
+  `faults: none ; arm contacts: 0`, no WARNING nor ERROR line, no Webots process left.
+- Unknown option: usage message, status 1.
+- Commands cited in the README: `pytest` (53 passed), `ur20_kin.py`, `check_clearance.py` (0 crossing),
+  `check_reach.py` (ALL CHECKS PASSED), `test_sheet.wbt` (PASS). `bending_cell.wbt` was identical to the output of
   `gen_world.py`.
 
-## Limites
-- **La fenêtre avec rendu n'a pas été lancée** (consigne) : la branche sans option n'est pas essayée.
-- L'essai `--batch` a tourné avec la presse et l'automate du 7/12, **avant** les changements du tour 3 de A et C : à
-  relancer une fois leurs travaux terminés. Il en va de même pour les vérifications ci-dessus.
-- Les chemins d'échec de `--batch` (défaut, délai dépassé) n'ont pas été provoqués. Le succès exige à la fois le code 0
-  de Webots et la ligne `faults: none ; arm contacts: 0`. Après un délai dépassé, un `webots-bin.exe` peut rester
-  ouvert : le script le signale mais ne tue aucun processus.
-- J'ai lancé Webots Windows pour cet essai sans rendu, alors que `CLAUDE.md` le réserve au maître : j'ai lu le
-  brief (« option `--batch` pour un essai sans rendu ») comme l'autorisant. Aucun Webots Windows ne tournait.
-- Les deux STEP (99 Mo) sont copiés comme demandé, bien que la simulation ne les lise pas ; ils ne sont recopiés que
-  s'ils changent.
-- Le critère de succès de `--batch` dépend de la ligne de bilan de `cell_plc.py` (fichier tenu par C) : à adapter si
-  elle change. La version de ce tour ajoute `; blanks taken out: ...` à la fin ; le texte cherché en est toujours le
-  début (vérifié dans le code, pas par un nouvel essai).
-- La section défaut / redémarrage du README reprend la description de `cell_plc.py` écrite par C pendant ce tour ; je
-  ne l'ai pas essayée.
-- Les licences du README reprennent les en-têtes des PROTO et des convertisseurs ; je n'ai pas relu les conditions
-  complètes des fabricants.
+## Limits
+- **The rendered window was not opened** (instruction): the branch without option is untried.
+- The `--batch` run used the press and the PLC of 7 December, **before** the round 3 changes of A and C: to be run again
+  once their work is finished. The same applies to the checks above.
+- The failure paths of `--batch` (fault, timeout) were not provoked. Success requires both Webots status 0 and the line
+  `faults: none ; arm contacts: 0`. After a timeout, a `webots-bin.exe` may remain open: the script says so but kills no
+  process.
+- I ran Webots for Windows for this run without rendering although `CLAUDE.md` reserves it to the master: I read the
+  brief ("option `--batch` for a run without rendering") as allowing it. No Windows Webots was running.
+- The two STEP files (99 MB) are copied as asked, although the simulation does not read them; they are only copied again
+  if they change.
+- The success criterion of `--batch` depends on the summary line of `cell_plc.py` (a file held by C): to be adapted if
+  it changes. This round's version adds `; blanks taken out: ...` at the end; the searched text is still its beginning
+  (checked in the code, not by a new run).
+- The fault / restart section of the README repeats C's description of `cell_plc.py` written during this round; I did
+  not try it.
+- The README licences repeat the headers of the PROTOs and converters; I did not re-read the manufacturers' full terms.

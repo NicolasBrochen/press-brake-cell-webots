@@ -246,7 +246,7 @@ def furniture(tilt=C.CENTERING_TILT):
     return station_boxes(tilt) + [
         aabb("robot pedestal", (-0.16, 0.16), (-0.16, 0.16), (-0.1, L.ROBOT_BASE[2] - 0.001)),
         aabb("floor", (-4, 4), (-4, 4), (-1.0, 0.0)),
-        aabb("stack table", (sx - 0.25, sx + 0.25), (sy - 0.20, sy + 0.20), (0.0, sz)),
+        aabb("stack table", (sx - 0.25, sx + 0.25), (sy - 0.225, sy + 0.225), (0.0, sz)),     # gen_world.py stack()
         aabb("pallet", (px - 0.40, px + 0.40), (py - 0.60, py + 0.60), (0.0, C.PALLET_TOP))]
 
 
@@ -424,6 +424,16 @@ class Checker:
             die = aabb("die", (L.PRESS_X - hl, L.PRESS_X + hl), (y + lo, y + hi), (L.DIE_TOP_Z - 0.03, L.DIE_TOP_Z))
             self.note("sheet", "die", box_clearance(pts, die), where)
 
+    def gripper_against_held_part(self, T, grip, angles, where):
+        """Gripper body against the OTHER faces of the part it holds (a flange standing or hanging beside it)."""
+        sheet_T = C.sheet_from_tcp(T.tolist(), grip)
+        for box in sheet_boxes(sheet_T, angles):
+            _, centre, R_, _half = box
+            if abs(float(R_[:, 2] @ T[:3, 2])) > 0.99 and abs(float((T[:3, 3] - centre) @ R_[:, 2])) < 0.003:
+                continue                                      # the face the cups are on (parallel and touching)
+            for part, local in GRIPPER_PTS.items():
+                self.note("gripper", "held part", box_clearance(transform(T, local), box), where)
+
     def collide(self, q, held, ram, where, rest=None):
         """held = None or (grip, bend angles); rest = None or (pose, bend angles) of a sheet lying somewhere."""
         T = np.array(P.tcp_world(q, self.base))
@@ -456,6 +466,7 @@ class Checker:
             self.note("arm", "own arm", float(d), where)
         if held:
             grip, angles = held
+            self.gripper_against_held_part(T, grip, angles, where)
             sheet = transform(C.sheet_from_tcp(T.tolist(), grip), sheet_points(angles))
             self.against_cell("sheet", sheet, 0.0, ram, where)
             if not where.startswith("follow"):
@@ -467,7 +478,7 @@ class Checker:
     # ------------------------------------------------------------ execution of a job, as robot.py does it
     def vacuum(self, step, q, state, where):
         T = P.tcp_world(q, self.base)
-        grip = min((C.GRIP_TOP,) + C.GRIPS, key=lambda g: _pose_dist(C.sheet_from_tcp(T, g), state["sheet"]))
+        grip = min(C.ALL_GRIPS, key=lambda g: _pose_dist(C.sheet_from_tcp(T, g), state["sheet"]))
         sealing = P.sealing_channels(T, state["sheet"], state["angles"])
         missing = [c for c in step["channels"] if c not in sealing]
         self.grips[where] = sealing
@@ -484,10 +495,11 @@ class Checker:
             try:
                 if t in ("joint", "lin", "home"):
                     if t == "home" or "q" in st:
-                        mv = P.JointMove(q, C.Q_HOME if t == "home" else st["q"])
+                        mv = P.JointMove(q, C.Q_HOME if t == "home" else st["q"], st.get("speed", 1.0))
                     else:
                         T = K.pose(st["p"], st["a"], st["x"])
-                        mv = (P.JointMove(q, P.solve(T, st["seed"], self.base, st.get("conf"))) if t == "joint"
+                        mv = (P.JointMove(q, P.solve(T, st["seed"], self.base, st.get("conf")), st.get("speed", 1.0))
+                              if t == "joint"
                               else P.LinMove(q, T, st["v"], self.base))
                     k = max(2, int(math.ceil(mv.duration / SAMPLE)) + 1)
                     prev = q
@@ -614,6 +626,7 @@ def main():
     ap.add_argument("--slots", default="all")
     args = ap.parse_args()
     chk = Checker()
+    print("part %s (bend directions %s)" % (L.PART, bending.bend_dirs()))
     print("press from PressBrake.proto: %d boxes, %d + %d surface points" % (len(PRESS_BOXES), len(PRESS_PTS), len(RAM_PTS)))
     print("base %s yaw %.3f rad, home q = %s" % (L.ROBOT_BASE, L.ROBOT_YAW, C.Q_HOME))
     run_cycle(chk, record=True)
@@ -631,12 +644,11 @@ def main():
     print("centring station tilted 10 deg in 8 directions (before bend 0): done (%d)" % len(chk.fail))
     n_slots = len(C.PALLET_COLS) * len(C.PALLET_ROWS) * C.PALLET_LAYERS
     slots = range(n_slots) if args.slots == "all" else range(int(args.slots))
-    first = C.job_present(1)[0]
-    start = P.solve(K.pose(*[C.job_retract(1)[-1][k] for k in ("p", "a", "x")]), first["seed"], chk.base, first["conf"])
+    start, before = run_cycle(Checker(), upto="deposit")     # where the deposit starts from, and what is held there
     for i in slots:
         chk.set_tilt(C.CENTERING_TILT)
         chk.add_placed_parts(i)                            # the parts already in the previous slots
-        state = dict(held=C.GRIP_B1, angles=[math.pi / 2, math.pi / 2], sheet=None, channels=C.CHANNELS_AT[1])
+        state = dict(before, angles=list(before["angles"]))
         chk.run("deposit slot %d" % i, C.job_deposit(i), start, state, False)
     chk.set_tilt(C.CENTERING_TILT)
     print("pallet slots %d, previous parts in place: done (%d)" % (len(slots), len(chk.fail)))

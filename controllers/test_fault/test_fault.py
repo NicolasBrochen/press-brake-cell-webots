@@ -15,6 +15,7 @@ itself is not touched) and then the operator:
     late_bend      the second `bend` of press_error, but in the middle of the second stroke (arm following the sheet)
     late_contact   an obstacle above the pallet: the arm retraces the whole cycle to get home
     counted        an obstacle appears once the first part is released: it is finished, the restart must count it
+    wrong_part     a blank of the other part (bend directions) lies in the stack of the running part
 Checked for each: `hold` sent and the arm still, tower red, no further job, R refused before A, tower orange after A,
 and after R one complete part produced from the right blank without any contact. Exit status 0 / 1.
 """
@@ -42,6 +43,7 @@ CASES = {          # case: (blank used by the production after the restart, blan
     "late_bend": ("SHEET_4", "SHEET_5", 0),
     "late_contact": ("SHEET_4", "SHEET_5", 0),
     "counted": ("SHEET_4", None, 1),         # SHEET_5 is already in slot 0 when the fault comes
+    "wrong_part": ("SHEET_5", None, 0),
 }
 JOBS_PER_PART = 7
 OBSTACLE_AT = {                  # contact: where the gripper comes to take the top blank / to put down the first part
@@ -69,6 +71,10 @@ def write_worlds():
             j = text.index("\n", i)
             dx = 0.02 if case == "misplaced" else 0.40
             text = text[:i] + "%.7g %.7g %.7g" % (T[0][3] + dx, T[1][3], T[2][3]) + text[j:]
+        if case == "wrong_part":
+            head = "DEF SHEET_3 BentSheet {\n"
+            assert text.count(head) == 1
+            text = text.replace(head, head + "  bendDirs [ 1, -1 ]\n")
         if case in OBSTACLE_AT:
             text += ('DEF OBSTACLE Solid { translation 0 0 -3 name "obstacle" children [ Shape { appearance '
                      'PBRAppearance { baseColor 0.9 0.2 0.1 } geometry Box { size 0.1 0.1 0.1 } } ] '
@@ -229,6 +235,9 @@ class Tester:
         elif self.case in OBSTACLE_AT:
             self.sup.getFromDef("OBSTACLE").getField("translation").setSFVec3f([0, 0, -3])
             self.log("operator: obstacle removed")
+        elif self.case == "wrong_part":
+            self.sheet("SHEET_3").getField("bendDirs").setMFInt32(1, 1)
+            self.log("operator: foreign blank replaced")
         elif self.case == "start_timeout":
             self.sup.getFromDef("PRESS").getField("controller").setSFString("press_brake")
             self.log("operator: press brake control restarted")

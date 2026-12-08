@@ -1,95 +1,94 @@
-# Rapport agent C — robot UR20 et préhenseur OnRobot VGP20
+# Report, agent C — UR20 robot and OnRobot VGP20 gripper
 
-Le robot exécute le cycle complet d'une pièce dans Webots avec la presse Amada de l'agent A : 30 vérifications,
-0 échec. Deux écarts au cahier des charges, détaillés dans `docs/requests_C.md` (à lire avant `gen_world.py`) :
-- le PROTO s'appelle `SheetVacuumGripper` (`VacuumGripper` est un nœud intégré de Webots) ;
-- la tôle est tenue **par dessous** à la presse, avec un poste de centrage ajouré à 4 patins, décalé en x = -1,00.
+The robot runs the full cycle of one part in Webots with agent A's Amada press: 30 checks, 0 failures. Two departures
+from the specification, detailed in `docs/requests_C.md` (read it before `gen_world.py`):
+- the PROTO is called `SheetVacuumGripper` (`VacuumGripper` is a built-in Webots node);
+- the sheet is held **from below** at the press, with an open centring station with 4 pads, offset to x = -1.00.
 
-## Faits vérifiés
+## Verified facts
 
-**Cinématique** — `python3 controllers/robot/ur20_kin.py`
-- DH officiels UR20 (`Universal_Robots_ROS2_Description`, `config/ur20/default_kinematics.yaml`, téléchargé et
-  comparé) : identiques à l'en-tête de `UR20Cad.proto`.
-- FK contre la chaîne des `HingeJoint` lue dans le PROTO, 2000 configurations : écart max 6,5e-7.
-- IK analytique, 2000 poses : configuration d'origine retrouvée 2000/2000, 14 248 solutions, erreur max 1,8e-12 ;
-  singularité de poignet traitée.
+**Kinematics** — `python3 controllers/robot/ur20_kin.py`
+- Official UR20 DH parameters (`Universal_Robots_ROS2_Description`, `config/ur20/default_kinematics.yaml`, downloaded
+  and compared): identical to the header of `UR20Cad.proto`.
+- FK against the `HingeJoint` chain read from the PROTO, 2000 configurations: max deviation 6.5e-7.
+- Analytic IK, 2000 poses: original configuration found again 2000/2000, 14,248 solutions, max error 1.8e-12;
+  wrist singularity handled.
 
-**Préhenseur** — `tools/onrobot_vgp20_to_meshes.py` (commande dans son en-tête)
-- 16 ventouses reconnues sur la grille 4 x 4 (pas 48 mm x 74,7 mm), lèvres à 103,0 mm de la bride, centre du champ
-  décalé de 36 mm de l'axe de bride ; 30 282 triangles rendus ; contrôlé sur une projection hors ligne.
-- Fiche OnRobot v1.7 : 2,55 kg, ventouses 40 mm, canaux A à D = quatre lignes de 4 ventouses réparties le long du
-  grand côté (figure page 3).
-- Canal A à l'extrémité -x du `TCP` (déduit : sur la figure de la fiche la prise d'extrémité est du côté A, et ses
-  pièces dans le STEP sont à z = -115 à -136 mm).
-- Les ventouses du STEP descendent à y = -77 mm, et non -49 mm comme le dit le brief (-49 = les raccords). Le champ
-  réel fait 187 x 267 mm.
+**Gripper** — `tools/onrobot_vgp20_to_meshes.py` (command in its header)
+- 16 suction cups recognised on the 4 x 4 grid (pitch 48 mm x 74.7 mm), lips 103.0 mm from the flange, centre of the
+  field offset by 36 mm from the flange axis; 30,282 rendered triangles; checked on an offline projection.
+- OnRobot datasheet v1.7: 2.55 kg, 40 mm cups, channels A to D = four lines of 4 cups spread along the long side
+  (figure on page 3).
+- Channel A at the -x end of the `TCP` (deduced: on the datasheet figure the end fitting is on the A side, and its
+  parts in the STEP are at z = -115 to -136 mm).
+- The cups of the STEP go down to y = -77 mm, not -49 mm as the brief says (-49 = the fittings). The real field is
+  187 x 267 mm.
 
-**Hors ligne** — `uv run --no-project --with numpy --with scipy tools/check_reach.py` : `ALL CHECKS PASSED`
-- Périmètre : cycle nominal, pile de 0, 50 et 100 flans, poste incliné de 10° (8 directions), 18 emplacements palette.
-- Obstacles : presse, mobilier, bras lui-même, tôle tenue **et tôle posée** (pile, poste, palette).
-- Presse lue dans `PressBrake.proto` (sha256 `11f11c86…`) : boîtes de collision et surfaces des maillages Amada,
-  coulisseau compris.
-- Marge de butée articulaire 0,34 rad ; sur les mouvements cartésiens |sin q5| ≥ 0,30, |sin q3| ≥ 0,46, plus petite
-  valeur singulière 0,20 ; suivi : 66 % de la vitesse max au plus (poignet 1, 2,42 rad/s).
-- Canaux étanches : pile ABCD, pli 1 BCD, pli 2 CD, sur zone plane pendant tout le suivi.
-- Dégagements les plus faibles (hors contacts d'appui voulus) : tôle / bâti presse 4,0 mm, préhenseur / bras 4,5 mm,
-  préhenseur / porte-matrice 7,0 mm, bras / patin 7,6 mm, tôle / bras 8,7 mm.
-- Mouvements d'une pièce : 69,5 s.
-- Prise par-dessus au pli (script jetable sur la géométrie de `check_reach.py`, 192 combinaisons prise / branche IK) :
-  au mieux 53 mm de pénétration dans la presse, aux deux plis.
+**Offline** — `uv run --no-project --with numpy --with scipy tools/check_reach.py`: `ALL CHECKS PASSED`
+- Scope: nominal cycle, stack of 0, 50 and 100 blanks, station tilted by 10° (8 directions), 18 pallet slots.
+- Obstacles: press, furniture, the arm itself, held sheet **and resting sheet** (stack, station, pallet).
+- Press read from `PressBrake.proto` (sha256 `11f11c86…`): collision boxes and surfaces of the Amada meshes, ram
+  included.
+- Joint limit margin 0.34 rad; on the Cartesian moves |sin q5| ≥ 0.30, |sin q3| ≥ 0.46, smallest singular value 0.20;
+  following: at most 66 % of the max speed (wrist 1, 2.42 rad/s).
+- Sealing channels: stack ABCD, bend 1 BCD, bend 2 CD, on a flat zone during the whole following.
+- Smallest clearances (excluding intended support contacts): sheet / press frame 4.0 mm, gripper / arm 4.5 mm,
+  gripper / die holder 7.0 mm, arm / pad 7.6 mm, sheet / arm 8.7 mm.
+- Motion time for one part: 69.5 s.
+- Grip from above at the bend (throwaway script on the geometry of `check_reach.py`, 192 grip / IK branch
+  combinations): at best 53 mm of penetration into the press, at both bends.
 
-**Dans Webots** — `webots --batch --mode=fast --no-rendering --stdout --stderr worlds/test_robot.wbt`
-- 30 vérifications, 0 échec, 83,9 s simulées. La tôle du monde de test a `collision TRUE`.
-- Suivi, aux deux plis : écart max tôle 0,67 mm et 0,47°, TCP 1,98 mm (par rapport à
-  `bending.sheet_pose_on_press` à la position réelle du poinçon).
-- Pose à la butée et sur la palette : conforme à la consigne, **par construction** (la tôle suit le `TCP` commandé) ;
-  ce n'est pas une mesure de précision, l'affaissement ci-dessous n'y apparaît pas.
-- Flan décalé de 7,2 mm / 1,5° sur la pile : posé au centrage avec ce décalage, puis recalé par le test.
-- Nœud `TCP` contre la cinématique : 0,14 mm horizontal, 1,35 mm vertical (affaissement des articulations physiques
-  sous la charge).
-- Aucun contact physique du bras ou du préhenseur.
-- Refus vérifiés : `vac_on` dans le vide, `lin` impossible, étape inconnue, `follow` hors matrice, job pendant un job.
-  `hold`, `speed` et `joint` donné en `q` vérifiés.
+**In Webots** — `webots --batch --mode=fast --no-rendering --stdout --stderr worlds/test_robot.wbt`
+- 30 checks, 0 failures, 83.9 s simulated. The sheet of the test world has `collision TRUE`.
+- Following, at both bends: max deviation of the sheet 0.67 mm and 0.47°, of the TCP 1.98 mm (relative to
+  `bending.sheet_pose_on_press` at the actual punch position).
+- Placement at the backgauge and on the pallet: matches the setpoint **by construction** (the sheet follows the
+  commanded `TCP`); this is not an accuracy measurement, the sag below does not show in it.
+- Blank offset by 7.2 mm / 1.5° on the stack: set down on the centring station with that offset, then realigned by the
+  test.
+- `TCP` node against the kinematics: 0.14 mm horizontal, 1.35 mm vertical (sag of the physical joints under load).
+- No physical contact of the arm or gripper.
+- Refusals verified: `vac_on` in the air, impossible `lin`, unknown step, `follow` off the die, job during a job.
+  `hold`, `speed` and `joint` given as `q` verified.
 
-## Suppositions et limites
-- **Aspect jamais vu dans Webots** (essais sans rendu). LED jamais regardées.
-- Vide non simulé : la tôle est attachée par le superviseur dès que les ventouses des canaux demandés sont sur une face
-  plane. L'effort de tenue avec 8 ventouses n'est pas calculé en détail (1,9 kg pour 2,55 kg de préhenseur).
-- Poste de centrage, table de pile et palette : géométrie provisoire choisie par moi.
-- Dégagements calculés avec le bras en capsules, pas avec ses maillages. Pièces déjà posées sur la palette non
-  prises en compte (dépose par-dessus, couche par couche).
-- Le coulisseau et le poinçon n'ont pas de `boundingObject` : Webots n'y détecte rien, seul `check_reach.py` les
-  couvre.
-- Dans Webots, seul l'emplacement 0 de la palette a été exécuté.
+## Assumptions and limits
+- **Appearance never seen in Webots** (runs without rendering). LEDs never looked at.
+- Vacuum not simulated: the sheet is attached by the supervisor as soon as the cups of the requested channels are on a
+  flat face. The holding force with 8 cups is not calculated in detail (1.9 kg for a 2.55 kg gripper).
+- Centring station, stack table and pallet: provisional geometry chosen by me.
+- Clearances computed with the arm as capsules, not with its meshes. Parts already placed on the pallet not taken into
+  account (placing from above, layer by layer).
+- The ram and the punch have no `boundingObject`: Webots detects nothing there, only `check_reach.py` covers them.
+- In Webots, only pallet slot 0 was run.
 
-## Fichiers
-| Fichier | Rôle |
+## Files
+| File | Role |
 |---|---|
-| `controllers/robot/ur20_kin.py` | FK / IK analytique, jacobienne, auto-test |
-| `controllers/robot/planner.py` | trajectoires `joint` / `lin` / suivi, étanchéité par canal (partagé robot / vérif) |
-| `controllers/robot/cell_poses.py` | prises, postes, points de passage, jobs d'une pièce (utilisable par l'automate) |
-| `controllers/robot/vacuum_gripper.py` | géométrie du VGP20, lue dans `vgp20.json` |
-| `controllers/robot/robot.py` | exécuteur de jobs |
-| `controllers/robot/test_plc.py` | banc d'essai et générateur de `test_robot.wbt` |
-| `protos/SheetVacuumGripper.proto`, `protos/meshes/onrobot_vgp20/` | préhenseur, **généré** ; CAO fabricant, ne pas publier |
-| `tools/onrobot_vgp20_to_meshes.py` | conversion STEP |
-| `tools/check_reach.py` | vérification hors ligne |
-| `worlds/test_robot.wbt` | monde de test (UR20, VGP20, tôle, presse de A) |
+| `controllers/robot/ur20_kin.py` | analytic FK / IK, Jacobian, self-test |
+| `controllers/robot/planner.py` | `joint` / `lin` / following trajectories, sealing per channel (shared by robot / check) |
+| `controllers/robot/cell_poses.py` | grips, stations, waypoints, jobs of one part (usable by the PLC) |
+| `controllers/robot/vacuum_gripper.py` | VGP20 geometry, read from `vgp20.json` |
+| `controllers/robot/robot.py` | job executor |
+| `controllers/robot/test_plc.py` | test bench and generator of `test_robot.wbt` |
+| `protos/SheetVacuumGripper.proto`, `protos/meshes/onrobot_vgp20/` | gripper, **generated**; manufacturer CAD, do not publish |
+| `tools/onrobot_vgp20_to_meshes.py` | STEP conversion |
+| `tools/check_reach.py` | offline check |
+| `worlds/test_robot.wbt` | test world (UR20, VGP20, sheet, A's press) |
 
-## Interfaces exposées
-- **Devices du robot** : `plc_rx` (canal 1), `robot_tx` (canal 2), `ram_rx` (canal 5), LED `vacuum led` et
-  `vacuum led A` à `D`. `DEF TCP` dans le PROTO : z = aspiration, x = grand côté du champ.
-- **Étapes** : `joint` (`p`/`a`/`x` + `seed`, `conf`, ou `q`), `lin` (`v`), `home`, `vac_on` (`part`, `channels`),
-  `vac_off`, `follow` (`bend`, `sheet`), `req`, `evt`. Commandes : `job`, `ack`, `hold`, `release_hold`, `speed`.
-- **Événements** : `ready`, `gripped` (`channels`), `released`, `following`, `followed` (`angle_deg`), `req`,
+## Exposed interfaces
+- **Robot devices**: `plc_rx` (channel 1), `robot_tx` (channel 2), `ram_rx` (channel 5), LEDs `vacuum led` and
+  `vacuum led A` to `D`. `DEF TCP` in the PROTO: z = suction, x = long side of the field.
+- **Steps**: `joint` (`p`/`a`/`x` + `seed`, `conf`, or `q`), `lin` (`v`), `home`, `vac_on` (`part`, `channels`),
+  `vac_off`, `follow` (`bend`, `sheet`), `req`, `evt`. Commands: `job`, `ack`, `hold`, `release_hold`, `speed`.
+- **Events**: `ready`, `gripped` (`channels`), `released`, `following`, `followed` (`angle_deg`), `req`,
   `job_done` (`q`, `tcp_err_mm`), `error` (`id`, `step`, `msg`).
-- **Jobs** (`cell_poses.cycle()`) : `load`, `present0`, `retract0`, `regrip`, `present1`, `retract1`, `deposit`.
-- `ROBOT_YAW` laissé à 0.
+- **Jobs** (`cell_poses.cycle()`): `load`, `present0`, `retract0`, `regrip`, `present1`, `retract1`, `deposit`.
+- `ROBOT_YAW` left at 0.
 
-## Points ouverts
-- Les demandes 3 à 6 de `requests_C.md` attendent ta validation (déroulé, `CENTERING`, poste de centrage, palette).
-- Plusieurs trajets passent à quelques millimètres (liste ci-dessus), calculés sur des enveloppes : à regarder avec
-  rendu avant de considérer la cellule comme validée.
-- Les points de passage ont été trouvés par recherche automatique pour la géométrie actuelle : relancer
-  `check_reach.py` après tout changement de `layout.py`, de la presse ou des postes.
-- Le temps de cycle n'est pas optimisé ; la reprise (18,5 s) est le poste le plus long.
+## Open points
+- Requests 3 to 6 of `requests_C.md` await your validation (sequence, `CENTERING`, centring station, pallet).
+- Several paths pass within a few millimetres (list above), computed on envelopes: to be looked at with rendering
+  before considering the cell validated.
+- The waypoints were found by automatic search for the current geometry: run `check_reach.py` again after any change of
+  `layout.py`, the press or the stations.
+- The cycle time is not optimised; the regrip (18.5 s) is the longest item.

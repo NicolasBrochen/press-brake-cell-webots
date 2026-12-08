@@ -8,6 +8,9 @@ World interface: DEF ROBOT (UR20 of controllers/robot), DEF TOWER (greenLight / 
 DEF SHEET_0 .. SHEET_n (any subset, stacked), and in this Robot an Emitter on channels 1 and 3 and a Receiver on
 channels 2 and 4 (found by type and channel, their names do not matter).
 
+The part comes from layout.PARTS: `--part=Z` in controllerArgs (as written by tools/gen_world.py), otherwise the
+environment variable BENDING_PART or "U". The blanks of the world (bends, bendDirs) must match it.
+
 Signal tower: green = producing, orange = waiting (start-up, stack empty, pallet full, fault acknowledged), red = fault.
 The sheet belongs to the robot while it holds it; the PLC only moves it by supervisor when it is free (re-seating against
 the stops of the centring station, part taken away by the operator after a fault).
@@ -29,6 +32,11 @@ import json
 import math
 import os
 import sys
+
+# the part (layout.PARTS) must be chosen BEFORE layout is imported: the world gives it as --part=X
+for _arg in sys.argv[1:]:
+    if _arg.startswith("--part="):
+        os.environ["BENDING_PART"] = _arg[len("--part="):]
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 for _d in ("robot", "common", "press_brake"):
@@ -277,6 +285,20 @@ class CellPLC:
         pos, ang = pose_error(self.sheets[name], C.pallet_sheet(slot))
         return bent, pos, ang
 
+    def check_part(self):
+        """The blanks of the world are those of the part this controller was started for."""
+        self.activity = "part check"
+        wanted = (bending.bend_lines(), bending.bend_dirs())
+        for name, node in sorted(self.sheets.items()):
+            bends = node.getField("bends")
+            lines = [bends.getMFFloat(i) for i in range(bends.getCount())]
+            field = node.getField("bendDirs")
+            dirs = [1, 1] if field is None else [-1 if field.getMFInt32(i) < 0 else 1 for i in range(field.getCount())]
+            if dirs != wanted[1] or len(lines) != 2 or any(abs(a - b) > 1e-4 for a, b in zip(lines, wanted[0])):
+                raise CellFault("wrong part: %s has bends %s, directions %s, but this PLC runs part %s (directions %s): "
+                                "check controllerArgs --part / BENDING_PART" % (name, [round(v, 4) for v in lines], dirs,
+                                                                                L.PART, wanted[1]))
+
     # ------------------------------------------------------------ production
     def produce(self, name, n_under, slot):
         self.log("part %d: %s (%d blank(s) under it) -> pallet slot %d (column %d, row %d, layer %d)"
@@ -313,6 +335,7 @@ class CellPLC:
         self.tower("orange")
         self.wait_until(lambda: self.ready["robot"], "'ready' from the robot", START_TIMEOUT)
         self.wait_until(lambda: self.ready["press"], "'ready' from the press brake", START_TIMEOUT)
+        self.check_part()
         capacity = len(C.PALLET_COLS) * len(C.PALLET_ROWS) * C.PALLET_LAYERS
         while len(self.parts) < capacity:
             blank = self.next_blank()
@@ -416,8 +439,8 @@ class CellPLC:
                  % (" | ".join(self.faults) or "none", self.contacts, ", ".join(sorted(self.rejected)) or "none"))
 
     def run(self, quit_when_done):
-        self.log("PLC started: %d blank(s) %s, time step %d ms, quit when done: %s"
-                 % (len(self.sheets), sorted(self.sheets), self.dt_ms, "yes" if quit_when_done else "no"))
+        self.log("PLC started: part %s, %d blank(s) %s, time step %d ms, quit when done: %s"
+                 % (L.PART, len(self.sheets), sorted(self.sheets), self.dt_ms, "yes" if quit_when_done else "no"))
         failed, restart = False, False
         while True:
             try:

@@ -5,6 +5,7 @@ Run: uv run --no-project --with pytest pytest tests/test_bending.py -q
 import math
 import os
 import re
+import subprocess
 import sys
 
 import pytest
@@ -19,6 +20,16 @@ W, D0, D1 = L.SHEET_W, L.BENDS[0]["dist"], L.BENDS[1]["dist"]
 WEB = W - D0 - D1                   # flat distance between the two bend lines
 D = math.radians
 ANGLES = [180, 175, 150, 135, 120, 100, 90]  # interior, final
+
+
+@pytest.fixture(autouse=True, params=["U", "Z"])
+def part(request, monkeypatch):
+    """Every test runs for both parts of the catalogue (bending.py reads the part at call time)."""
+    monkeypatch.setattr(L, "BENDS", L.PARTS[request.param])
+    monkeypatch.setattr(L, "SHEET_W", L.PART_BLANK_W[request.param])
+    monkeypatch.setitem(globals(), "W", L.SHEET_W)      # blank width and web of this part, for the expected values
+    monkeypatch.setitem(globals(), "WEB", L.SHEET_W - D0 - D1)
+    return request.param
 
 
 def close(a, b, tol=1e-9):
@@ -211,20 +222,31 @@ def test_flat_sheet_panels():
 
 
 @pytest.mark.parametrize("th", [30, 90])
-def test_sheet_symmetry(th):
+def test_sheet_symmetry(part, th):
+    """U: mirror (x, -y, z). Z: half turn about x, (x, -y, -z). Flange 0 always towards +z, flange 2 by its dir."""
     a = [D(th), D(th)]
     p0 = B.sheet_point(0, 0.1, -L.SHEET_W / 2, 0.0, a)
     p2 = B.sheet_point(2, 0.1, L.SHEET_W / 2, 0.0, a)
-    assert p0 == pytest.approx((p2[0], -p2[1], p2[2]))
-    assert p2[2] > 0.0                                   # positive angle folds towards +z
+    side = {"U": 1, "Z": -1}[part]
+    assert p0 == pytest.approx((p2[0], -p2[1], side * p2[2]))
+    assert p0[2] > 0.0 and side * p2[2] > 0.0
 
 
-def test_u_outer_dimensions():
+def test_outer_dimensions(part):
     f = B.flat_pattern()
     a = [D(90), D(90)]
-    tip = B.sheet_point(2, 0.0, L.SHEET_W / 2, -T / 2, a)     # outer face, free edge
-    close(2 * tip[1], f["web_outer"])
-    close(tip[2] + T / 2, f["flange_outer"][1])
+    d0, d1 = f["dirs"]
+    assert f["dirs"] == {"U": [1, 1], "Z": [1, -1]}[part]
+    tip0 = B.sheet_point(0, 0.0, -L.SHEET_W / 2, -d0 * T / 2, a)     # outer face, free edge
+    tip2 = B.sheet_point(2, 0.0, L.SHEET_W / 2, -d1 * T / 2, a)
+    close(tip2[1] - tip0[1], f["web_outer"])
+    close(d1 * tip2[2] + T / 2, f["flange_outer"][1])
+    # overall height of the section, from every face of every panel
+    edges = B.panel_edges()
+    zs = [B.sheet_point(i, 0.0, y, z, a)[2] for i, ys in ((0, edges[0:2]), (1, (-0.05, 0.05)), (2, edges[2:4]))
+          for y in ys for z in (-T / 2, T / 2) if i == 1 or y in (edges[0], edges[3])]
+    close(max(zs) - min(zs), f["height_outer"])
+    close(f["height_outer"], f["flange_outer"][0] if part == "U" else sum(f["flange_outer"]) - T)
 
 
 @pytest.mark.parametrize("k", [0, 1])
@@ -242,13 +264,15 @@ def test_sheet_pose_on_press_matches_press_section(k, deg):
         x_press = 0.0
         return add(pos, B.mat_vec(r, B.sheet_point(i, x_press, y_m, z, angles)))
 
+    up = B.sheet_face_up(k) * T / 2
+
     flange = 0 if k == 0 else 2            # panel on the backgauge side
     sign = -1 if k == 0 else 1             # material y direction of that panel
     s = 0.8 * (D0 if k == 0 else D1)
-    got = world(flange, sign * (lines[1] - half) + sign * s, T / 2)
+    got = world(flange, sign * (lines[1] - half) + sign * s, up)
     assert got == pytest.approx(B.press_point(a, s, T, side=1), abs=1e-9)
     s = 0.03
-    got = world(1, sign * (web - s), T / 2)
+    got = world(1, sign * (web - s), up)
     assert got == pytest.approx(B.follow_pose(k, a, s)[0], abs=1e-9)
 
 
@@ -264,8 +288,10 @@ def test_axis_angle_roundtrip():
             assert rv == pytest.approx(B.mat_vec(r, v), abs=1e-9)
 
 
-def test_proto_defaults_match_layout_and_bending():
-    """The PROTO cannot import Python: check that its default values did not drift."""
+def test_proto_defaults_match_layout_and_bending(monkeypatch):
+    """The PROTO cannot import Python: check that its default values (those of the U) did not drift."""
+    monkeypatch.setattr(L, "BENDS", L.PARTS["U"])
+    monkeypatch.setattr(L, "SHEET_W", L.PART_BLANK_W["U"])
     text = open(os.path.join(ROOT, "protos", "BentSheet.proto"), encoding="utf-8").read()
 
     def default(name):
@@ -277,5 +303,63 @@ def test_proto_defaults_match_layout_and_bending():
     assert default("thickness") == [L.SHEET_T]
     assert default("bends") == pytest.approx(B.bend_lines())
     assert default("bendAngles") == [0.0, 0.0]
+    assert default("bendDirs") == [1.0, 1.0]
     assert default("insideRadius") == pytest.approx([B.inside_radius()])
     assert default("kFactor") == [B.K_FACTOR]
+
+
+# ------------------------------------------------------------------ bend direction
+def test_press_sheet_rotation(part):
+    yaw0 = B.rot_z(PI)
+    flip = ((-1, 0, 0), (0, 1, 0), (0, 0, -1))           # turned over about the sheet y axis
+    want = [yaw0, B.rot_z(0.0) if part == "U" else flip]
+    for k in (0, 1):
+        got = B.press_sheet_rotation(k)
+        assert all(got[i] == pytest.approx(want[k][i], abs=1e-12) for i in range(3))
+        assert B.sheet_face_up(k) == (1 if part == "U" or k == 0 else -1)
+        assert got[2][2] == pytest.approx(B.sheet_face_up(k))
+        # the flange being bent is on the backgauge side (+y world)
+        tip = B.sheet_point(0 if k == 0 else 2, 0.0, (-1 if k == 0 else 1) * W / 2, 0.0, [0, 0])
+        assert B.mat_vec(got, tip)[1] > 0
+
+
+@pytest.mark.parametrize("deg", [180, 135, 90])
+def test_first_flange_during_bend_2(part, deg):
+    """U: flange 0 stands up on the held leg. Z: turned over, it hangs under the web, below the die when flat."""
+    pos, r, angles = B.sheet_pose_on_press(1, D(deg), (D(90), 0.0))
+    tip = add(pos, B.mat_vec(r, B.sheet_point(0, 0.0, -W / 2, 0.0, angles)))
+    flat_web = add(pos, B.mat_vec(r, (0.0, 0.0, 0.0)))
+    normal = (r[0][2] * B.sheet_face_up(1), r[1][2] * B.sheet_face_up(1), r[2][2] * B.sheet_face_up(1))
+    height = sum((t - c) * n for t, c, n in zip(tip, flat_web, normal))     # above the web, along the upward normal
+    close(height, (1 if part == "U" else -1) * (B.flat_pattern()["flange_outer"][0] - T / 2))
+    assert tip[1] < L.PRESS_BEND_Y                                              # robot side
+    if deg == 180 and part == "Z":
+        assert tip[2] < L.DIE_TOP_Z - 0.05
+        close(L.PRESS_BEND_Y - tip[1], WEB - B.bend_allowance(D(90)) / 2 + B.inside_radius() + T / 2)
+
+
+def test_explicit_dirs_override_the_part():
+    a = [D(90), D(90)]
+    assert B.sheet_point(2, 0.0, W / 2, 0.0, a, dirs=[1, 1])[2] > 0 > B.sheet_point(2, 0.0, W / 2, 0.0, a, dirs=[1, -1])[2]
+
+
+def test_part_selected_by_environment(part):
+    code = ("import sys; sys.path.insert(0, sys.argv[1]); import bending; "
+            "print(bending.bend_dirs(), bending.flat_pattern()['width'], bending.panel_edges()[-1])")
+    out = subprocess.run([sys.executable, "-B", "-c", code, os.path.join(ROOT, "controllers", "common")],
+                         env=dict(os.environ, BENDING_PART=part), capture_output=True, text=True, check=True)
+    width = L.PART_BLANK_W[part]
+    assert out.stdout.strip() == "%s %s %s" % ({"U": [1, 1], "Z": [1, -1]}[part], width, width / 2)
+
+
+def test_part_switch_keeps_edges_and_lines_consistent(part):
+    """The panel boundaries follow the current blank width (no value frozen at import)."""
+    edges = B.panel_edges()
+    close(edges[0], -L.PART_BLANK_W[part] / 2)
+    close(edges[-1], L.PART_BLANK_W[part] / 2)
+    close(edges[1] - edges[0], D0)
+    close(edges[3] - edges[2], D1)
+    close(edges[2] - edges[1], L.PART_BLANK_W[part] - D0 - D1)
+    close(B.flat_pattern()["web_outer"], edges[2] - edges[1] - B.flat_pattern()["bend_allowance"][0]
+          + 2 * B.flat_pattern()["setback"][0])
+

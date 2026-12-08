@@ -21,7 +21,7 @@ LIMITS = [(-6.2, 6.2), (-6.2, 6.2), (-3.1416, 3.1416),
           (-6.2, 6.2), (-6.2, 6.2), (-6.2, 6.2)]          # kept inside the ±2π motor limits
 
 
-# ---------------------------------------------------------------- matrices 4x4 (listes)
+# ---------------------------------------------------------------- 4x4 matrices (lists)
 def mat_mul(a, b):
     return [[a[i][0] * b[0][j] + a[i][1] * b[1][j] + a[i][2] * b[2][j] + a[i][3] * b[3][j] for j in range(4)]
             for i in range(4)]
@@ -69,7 +69,7 @@ def base_pose(q0, rail_T=None, yaw=math.pi):
 
 
 def fk(q, tcp=None):
-    """Pose 4x4 du toolSlot (ou du TCP si `tcp` = pose 4x4 du TCP dans le toolSlot), repère base robot."""
+    """4x4 pose of the toolSlot (or of the TCP if `tcp` = 4x4 pose of the TCP in the toolSlot), robot base frame."""
     T = tr(0, 0, 0)
     for (t, ax, fixed), qi in zip(CHAIN, q):
         T = mat_mul(T, tr(*t))
@@ -81,7 +81,7 @@ def fk(q, tcp=None):
 
 
 def fk_frames(q):
-    """Repères (4x4, base robot) des 6 corps (shoulder, upper_arm, forearm, wrist_1, wrist_2, wrist_3) et du toolSlot."""
+    """Frames (4x4, robot base) of the 6 links (shoulder, upper_arm, forearm, wrist_1, wrist_2, wrist_3) and toolSlot."""
     T = tr(0, 0, 0)
     out = []
     for (t, ax, fixed), qi in zip(CHAIN, q):
@@ -95,14 +95,14 @@ def fk_frames(q):
 
 
 def _err(T, G):
-    """Erreur 6D : position + vecteur rotation (angle * axe) de R_err = R_G R_T^T (log exact, y compris près de pi)."""
+    """6D error: position + rotation vector (angle * axis) of R_err = R_G R_T^T (exact log, including near pi)."""
     e = [G[i][3] - T[i][3] for i in range(3)]
     R = [[sum(G[i][k] * T[j][k] for k in range(3)) for j in range(3)] for i in range(3)]   # G_R * T_R^T
     c = max(-1.0, min(1.0, (R[0][0] + R[1][1] + R[2][2] - 1) / 2))
     ang = math.acos(c)
     if ang < 1e-9:
         return e + [0.0, 0.0, 0.0]
-    if ang > math.pi - 1e-3:     # ~180° : axe depuis la diagonale de R
+    if ang > math.pi - 1e-3:     # ~180 deg: axis from the diagonal of R
         ax = [math.sqrt(max(0.0, (R[i][i] + 1) / 2)) for i in range(3)]
         k = max(range(3), key=lambda i: ax[i])
         for i in range(3):
@@ -115,7 +115,7 @@ def _err(T, G):
 
 
 def _solve(A, b):
-    """Résout A x = b (Gauss avec pivot partiel), A 6x6."""
+    """Solve A x = b (Gaussian elimination with partial pivoting), A 6x6."""
     n = len(b)
     M = [A[i][:] + [b[i]] for i in range(n)]
     for c in range(n):
@@ -134,7 +134,7 @@ def _solve(A, b):
 
 
 def ik(G, seed, tcp=None, iters=60, tol=1e-5, lam=0.02):
-    """Configuration articulaire amenant le TCP sur la pose 4x4 G (repère base). None si non convergée."""
+    """Joint configuration bringing the TCP to the 4x4 pose G (base frame). None if not converged."""
     q = list(seed)
     for _ in range(iters):
         T = fk(q, tcp)
@@ -147,8 +147,8 @@ def ik(G, seed, tcp=None, iters=60, tol=1e-5, lam=0.02):
             dq = list(q)
             dq[j] += h
             ej = _err(fk(dq, tcp), G)
-            J.append([(e[i] - ej[i]) / h for i in range(6)])     # colonne j = d(pose)/dq_j
-        # (J^T J + lam^2 I) dq = J^T e   (J stocké par colonnes)
+            J.append([(e[i] - ej[i]) / h for i in range(6)])     # column j = d(pose)/dq_j
+        # (J^T J + lam^2 I) dq = J^T e   (J stored by columns)
         A = [[sum(J[a][i] * J[b][i] for i in range(6)) + (lam * lam if a == b else 0) for b in range(6)]
              for a in range(6)]
         rhs = [sum(J[a][i] * e[i] for i in range(6)) for a in range(6)]
@@ -181,7 +181,7 @@ def wrap_near(q, seed):
 
 
 def pose(p, z_axis, x_axis):
-    """Pose 4x4 à partir d'une position, de l'axe z (approche) et d'un axe x approché (orthonormalisé)."""
+    """4x4 pose from a position, the z axis (approach) and an approximate x axis (orthonormalised)."""
     zn = math.sqrt(sum(c * c for c in z_axis))
     z = [c / zn for c in z_axis]
     d = sum(a * b for a, b in zip(x_axis, z))
