@@ -12,6 +12,9 @@ profiles on a Euro pallet. The cell produces two parts: a U channel and a Z prof
 
 ## Videos
 
+**Interactive 3D animation (no install needed):** <https://nicolasbrochen.github.io/press-brake-cell-webots/>
+(U channel and Z profile, built by `tools/build_site.sh`).
+
 | U channel | Z profile |
 |---|---|
 | [![One U cycle](docs/cycle_U.jpg)](docs/cycle_U.mp4) | [![One Z cycle](docs/cycle_Z.jpg)](docs/cycle_Z.mp4) |

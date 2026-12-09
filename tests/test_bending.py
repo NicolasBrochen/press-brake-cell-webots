@@ -302,7 +302,11 @@ def test_proto_defaults_match_layout_and_bending(monkeypatch):
     assert default("width") == [L.SHEET_W]
     assert default("thickness") == [L.SHEET_T]
     assert default("bends") == pytest.approx(B.bend_lines())
-    assert default("bendAngles") == [0.0, 0.0]
+    assert not re.search(r"field\s+\w+\s+bendAngles", text)   # the fold is driven by foldShift / foldStep
+    assert default("arcSegments") == [B.ARC_SEGMENTS]
+    for j in (0, 1):
+        assert re.search(r"field\s+SFVec3f\s+foldShift%d\s+0 0 0\s" % j, text)
+        assert re.search(r"field\s+SFRotation\s+foldStep%d\s+1 0 0 0" % j, text)
     assert default("bendDirs") == [1.0, 1.0]
     assert default("insideRadius") == pytest.approx([B.inside_radius()])
     assert default("kFactor") == [B.K_FACTOR]
@@ -363,3 +367,189 @@ def test_part_switch_keeps_edges_and_lines_consistent(part):
     close(B.flat_pattern()["web_outer"], edges[2] - edges[1] - B.flat_pattern()["bend_allowance"][0]
           + 2 * B.flat_pattern()["setback"][0])
 
+
+
+# ------------------------------------------------------------------ driving the fold (no node regeneration)
+FOLDS = [(0, 0), (0.3, 0.1), (D(90), D(90)), (D(90.9), D(75)), (1.75, 1.75), (3.0, 0.01)]
+
+
+@pytest.mark.parametrize("theta", FOLDS)
+def test_fold_pose_equals_closed_form(theta):
+    """The chain of nodes of BentSheet.proto, composed from fold_values, gives the panel_transform poses."""
+    for i in range(3):
+        (p1, r1), (p2, r2) = B.fold_pose(i, theta), B.panel_pose(i, theta)
+        assert p1 == pytest.approx(p2, abs=1e-12)
+        for a, b in zip(r1, r2):
+            assert a == pytest.approx(b, abs=1e-12)
+
+
+def test_fold_values_flat_is_identity():
+    for shift, rotation in B.fold_values([0.0, 0.0]):
+        assert shift == (0.0, 0.0, 0.0)
+        assert rotation == (1.0, 0.0, 0.0, 0.0)
+
+
+@pytest.mark.parametrize("theta", FOLDS)
+def test_fold_values_signs_and_clamp(theta):
+    n = len(theta)
+    dirs = B.bend_dirs()
+    for j, (shift, rotation) in enumerate(B.fold_values(theta)):
+        step = -1 if j == 0 else 1                           # panel 0 is towards -y of the web, panel 2 towards +y
+        assert rotation[3] == pytest.approx(step * dirs[j] * theta[j] / B.ARC_SEGMENTS)
+        assert shift[1] == pytest.approx(-step * B.bend_allowance(theta[j]) / 2)
+        assert shift[0] == shift[2] == 0.0
+    big = B.fold_values([4.0] * n)[0][1][3] * B.ARC_SEGMENTS
+    assert abs(big) == pytest.approx(B.MAX_BEND_ANGLE)
+    assert abs(B.fold_values([-1.0] * n)[0][1][3]) == 0.0    # no negative bend
+
+
+@pytest.mark.parametrize("theta", FOLDS)
+def test_arc_boxes_join_the_flat_zones(theta):
+    """First box of the radius at the tangent point of the parent flat zone, last one at that of the child; all the
+    boxes at the mid-thickness radius from their pivot, the chain being a regular polygon of that circle."""
+    edges = B.panel_edges()
+    rm = B.inside_radius() + T / 2
+    dirs = B.bend_dirs()
+    for j, (parent, child, sgn) in enumerate(((1, 0, -1), (1, 2, 1))):
+        ba = B.bend_allowance(theta[j])
+        d = dirs[j]
+        centres = []
+        for k in range(B.ARC_SEGMENTS + 1):
+            pos, r = B.fold_ring_pose(j, k, theta)
+            centres.append(tuple(a + b for a, b in zip(pos, B.mat_vec(r, (0.0, 0.0, -d * rm)))))
+            assert dist(centres[-1], pos) == pytest.approx(rm, abs=1e-12)
+        for k, (panel, y) in ((0, (parent, edges[j + 1] - sgn * ba / 2)), (B.ARC_SEGMENTS, (child, edges[j + 1] + sgn * ba / 2))):
+            assert centres[k] == pytest.approx(B.sheet_point(panel, 0.0, y, 0.0, theta), abs=1e-12)
+        chords = [dist(a, b) for a, b in zip(centres, centres[1:])]
+        assert max(chords) - min(chords) < 1e-12
+        assert max(chords) == pytest.approx(2 * rm * math.sin(theta[j] / (2 * B.ARC_SEGMENTS)), abs=1e-12)
+
+
+def test_proto_boxes_cover_every_angle():
+    """BentSheet.proto sizes: flat zone boxes for the largest bend allowance, sliding boxes of half that length."""
+    text = open(os.path.join(ROOT, "protos", "BentSheet.proto"), encoding="utf-8").read()
+    theta_max = float(re.search(r"maxBendAngle\s+([\d.]+)", text).group(1))
+    ri, k = B.inside_radius(), B.K_FACTOR
+    ba_max = theta_max * (ri + k * T)
+    ext = ba_max / 2 + 0.0005
+    rm = ri + T / 2
+    chord = 2 * rm * math.sin(theta_max / (2 * B.ARC_SEGMENTS)) * 1.05 + 0.0002
+    for deg in range(0, 101, 5):
+        theta = D(deg)
+        assert (ba_max - B.bend_allowance(theta)) / 2 <= ext                  # no gap between box and sliding box
+        assert 2 * rm * math.sin(theta / (2 * B.ARC_SEGMENTS)) <= chord      # no gap between two boxes of the chain
+    assert theta_max >= D(95)                 # covers the loaded angle of a 90 deg bend (peak ~91 deg) and the tests
+
+
+@pytest.mark.parametrize("deg", [0, 1, 5, 20, 45, 70, 90, 91, 100])
+def test_drawn_boxes_cover_the_whole_sheet(deg):
+    """Union of the boxes of BentSheet.proto (flat zones, sliding boxes, chain of the radius) against points of both
+    faces and of the neutral fibre along the true bent profile, flat zone to flat zone: nothing is left uncovered
+    (0.05 mm: the chain is a polygon of the circle, whose sagitta at 100 deg is 0.03 mm)."""
+    ri, k = B.inside_radius(), B.K_FACTOR
+    rm = ri + T / 2
+    theta_max = 1.75                      # field maxBendAngle (default), checked against the PROTO below
+    assert re.search(r"maxBendAngle\s+%s\s" % theta_max, open(os.path.join(ROOT, "protos", "BentSheet.proto")).read())
+    ba_max = theta_max * (ri + k * T)
+    ext = ba_max / 2 + 0.0005
+    chord = 2 * rm * math.sin(theta_max / (2 * B.ARC_SEGMENTS)) * 1.05 + 0.0002
+    edges, dirs = B.panel_edges(), B.bend_dirs()
+    theta = [D(deg)] * 2
+    half_x = L.SHEET_L / 2
+    boxes = []                                    # (position, R, centre in the node frame, half sizes)
+    for i in range(3):
+        y0 = edges[i] + (ba_max / 2 if i > 0 else 0)
+        y1 = edges[i + 1] - (ba_max / 2 if i < 2 else 0)
+        pos, r = B.panel_pose(i, theta)
+        boxes.append((pos, r, (0, (y0 + y1) / 2 - (edges[i] + edges[i + 1]) / 2, 0), (half_x, (y1 - y0) / 2, T / 2)))
+    for j, step in ((0, -1), (1, 1)):
+        d = dirs[j]
+        for n in range(B.ARC_SEGMENTS + 1):
+            pos, r = B.fold_ring_pose(j, n, theta)
+            boxes.append((pos, r, (0, 0, -d * rm), (half_x, chord / 2, T / 2)))
+        pos, r = B.fold_ring_pose(j, 0, theta)
+        boxes.append((pos, r, (0, -step * ext / 2, -d * rm), (half_x, ext / 2, T / 2)))
+        pos, r = B.fold_ring_pose(j, B.ARC_SEGMENTS, theta)
+        boxes.append((pos, r, (0, step * ext / 2, -d * rm), (half_x, ext / 2, T / 2)))
+
+    def covered(pt):
+        for pos, r, centre, half in boxes:
+            loc = B.mat_vec([[r[b][a] for b in range(3)] for a in range(3)], tuple(p - q for p, q in zip(pt, pos)))
+            if all(abs(v - c) <= h + 5e-5 for v, c, h in zip(loc, centre, half)):
+                return True
+        return False
+
+    for j, (parent, child, step) in enumerate(((1, 0, -1), (1, 2, 1))):
+        d, ba = dirs[j], B.bend_allowance(theta[j])
+        pos0, r0 = B.fold_ring_pose(j, 0, theta)
+        for off in (-T / 2 * 0.999, 0.0, T / 2 * 0.999):
+            for s in range(51):
+                for panel, y in ((parent, edges[j + 1] - step * (ba / 2 + 0.01 * (1 - s / 50))),
+                                 (child, edges[j + 1] + step * (ba / 2 + 0.01 * s / 50))):
+                    assert covered(B.sheet_point(panel, 0.0, y, off, theta)), (deg, j, panel, s, off)
+            for s in range(101):
+                a, radius = theta[j] * s / 100, rm - d * off
+                loc = (0.0, step * radius * math.sin(a), -d * radius * math.cos(a))
+                pt = tuple(p + q for p, q in zip(pos0, B.mat_vec(r0, loc)))
+                assert covered(pt), (deg, j, "arc", s, off)
+
+
+class FakeField:
+    def __init__(self, value):
+        self.value, self.writes = value, 0
+
+    def getSFInt32(self):
+        return self.value
+
+    getSFFloat = getSFInt32
+    getSFRotation = getSFInt32
+    getSFVec3f = getSFInt32
+
+    def getCount(self):
+        return len(self.value)
+
+    def getMFInt32(self, i):
+        return self.value[i]
+
+    def setSFRotation(self, v):
+        self.value, self.writes = list(v), self.writes + 1
+
+    setSFVec3f = setSFRotation
+
+
+class FakeSheet:
+    ids = iter(range(1000, 2000))
+
+    def __init__(self):
+        self.id = next(self.ids)
+        self.fields = {"bends": FakeField([0.06, 0.24]), "arcSegments": FakeField(B.ARC_SEGMENTS),
+                       "thickness": FakeField(T), "insideRadius": FakeField(B.inside_radius()),
+                       "kFactor": FakeField(B.K_FACTOR), "bendDirs": FakeField(B.bend_dirs())}
+        for j in (0, 1):
+            self.fields["foldShift%d" % j] = FakeField([0.0, 0.0, 0.0])
+            self.fields["foldStep%d" % j] = FakeField([1.0, 0.0, 0.0, 0.0])
+
+    def getId(self):
+        return self.id
+
+    def getField(self, name):
+        return self.fields[name]
+
+
+def test_set_sheet_fold_writes_only_what_changes():
+    sheet = FakeSheet()
+    assert B.set_sheet_fold(sheet, [D(30), 0.0]) == [0, 1]       # first call writes everything
+    assert B.set_sheet_fold(sheet, [D(30), 0.0]) == []
+    assert B.set_sheet_fold(sheet, [D(30), D(10)]) == [1]
+    assert sheet.fields["foldStep0"].writes == 1 and sheet.fields["foldStep1"].writes == 2
+    got = B.get_sheet_fold(sheet)
+    assert got == pytest.approx([D(30), D(10)], abs=1e-12)
+    for j, theta in enumerate((D(30), D(10))):
+        shift, rotation = B.fold_values([D(30), D(10)])[j]
+        assert sheet.fields["foldShift%d" % j].value == list(shift)
+        assert sheet.fields["foldStep%d" % j].value == list(rotation)
+
+
+def test_set_sheet_fold_rejects_a_wrong_number_of_angles():
+    with pytest.raises(ValueError):
+        B.set_sheet_fold(FakeSheet(), [0.1])

@@ -145,6 +145,22 @@ class TestPLC:
         self.max_tcp_node_err = [0.0, 0.0]               # horizontal, vertical (mm)
         self.job_id = 0
 
+    def check_panels(self, panels, text):
+        """World poses of the PANEL_i handles (taken before the first bend) against bending.panel_pose of the fold read
+        back from the node: the fold moves existing nodes, so the old handles must stay valid and exact."""
+        thetas = bending.get_sheet_fold(self.sheet)
+        T = pose_of(self.sheet)
+        worst_mm, worst_rot = 0.0, 0.0
+        for i, node in enumerate(panels):
+            pos, R = bending.panel_pose(i, thetas)
+            want = [T[r][3] + sum(T[r][c] * pos[c] for c in range(3)) for r in range(3)]
+            worst_mm = max(worst_mm, math.dist(node.getPosition(), want) * 1e3)
+            Rw = bending.mat_mul([row[:3] for row in T[:3]], R)
+            o = node.getOrientation()
+            worst_rot = max(worst_rot, max(abs(Rw[a][b] - o[3 * a + b]) for a in range(3) for b in range(3)))
+        self.check(worst_mm < 0.05 and worst_rot < 1e-4,
+                   "%s: PANEL_i old handles vs bending.panel_pose: max %.4f mm, %.1e rotation" % (text, worst_mm, worst_rot))
+
     def check(self, ok, text):
         self.checks += 1
         print("[test] %s %s" % ("PASS" if ok else "FAIL", text), flush=True)
@@ -313,17 +329,20 @@ class TestPLC:
                    "blank set down on the centring station with the stack error (%.1f mm, %.2f deg), then re-seated"
                    % (picked[0] if picked else (0, 0)))
         self.run_job("follow away from the die", [{"t": "follow", "bend": 0}], expect_error="follow")
+        panels = [self.sheet.getFromProtoDef("PANEL_%d" % i) for i in range(3)]      # before any bend
+        self.check_panels(panels, "flat blank")
         for name, steps in C.cycle()[1:]:                     # load is done above
             if name.startswith("present"):
                 k = int(name[-1])
                 self.backgauge(k)
                 self.run_job(name, steps, on_following=self.bend_with_press)
-                angles = self.sheet.getField("bendAngles")
-                got = [round(math.degrees(angles.getMFFloat(i)), 2) for i in range(2)]
-                self.check(abs(got[k] - 90) < 0.2, "SHEET.bendAngles after bend %d: %s deg" % (k, got))
+                got = [round(math.degrees(a), 2) for a in bending.get_sheet_fold(self.sheet)]
+                self.check(abs(got[k] - 90) < 0.2, "sheet fold after bend %d: %s deg" % (k, got))
+                self.check_panels(panels, "after bend %d" % k)
                 self.wait(lambda m: m.get("evt") == "open", "press open", store=self.press_events)
             else:
                 self.run_job(name, steps)
+        self.check_panels(panels, "on the pallet")
         mm, deg = self.sheet_error(C.pallet_sheet(0))
         self.check(mm < 3.0 and deg < 0.5, "part on the pallet slot 0 within %.2f mm / %.2f deg" % (mm, deg))
         self.check(self.max_tcp_node_err[0] < 0.2 and self.max_tcp_node_err[1] < 2.0,

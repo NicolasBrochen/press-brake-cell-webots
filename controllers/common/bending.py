@@ -8,7 +8,7 @@ INTERFACE CONVENTIONS (read this before using any function)
   The punch travel after first contact is therefore ``p + SHEET_T``.
 * ``angle`` / ``a``: INTERIOR angle of the part in radians, ``pi`` = flat, ``pi/2`` = square bend. This is what
   ``angle_from_penetration``, ``penetration_for_angle`` and ``follow_pose`` take.
-* ``theta`` / ``bendAngles`` (BentSheet field): BEND angle (deflection) ``theta = pi - angle``, 0 = flat.
+* ``theta`` / ``bend_angles`` (what ``set_sheet_fold`` takes): BEND angle (deflection) ``theta = pi - angle``, 0 = flat.
   The two conventions give the same number at 90 deg only, so convert with ``bend_from_interior``.
   Always >= 0: the side a flange folds to is NOT the sign of theta, it is the bend direction below.
 * ``dir`` (``layout.BENDS[k]["dir"]``, BentSheet field ``bendDirs``): +1 the flange folds towards the sheet +z,
@@ -16,7 +16,7 @@ INTERFACE CONVENTIONS (read this before using any function)
   UPSIDE DOWN on the die (sheet -z up). The press section, the penetration functions, ``BendTracker`` and
   ``follow_pose`` are the same for both directions; only the pose and shape of the sheet change.
 * The part is ``layout.BENDS`` and its blank width ``layout.SHEET_W``, both read at call time (U or Z).
-* ``bend_k``: 0-based index into ``layout.BENDS`` and into the sheet's ``bends`` / ``bendAngles``.
+* ``bend_k``: 0-based index into ``layout.BENDS`` and into the sheet's ``bends`` / bend angles.
 * The press command ``{"cmd": "bend", "angle": a}`` is the interior angle wanted AFTER springback.
 
 FRAMES
@@ -335,7 +335,7 @@ def press_sheet_rotation(bend_k, dirs=None):
 def sheet_pose_on_press(bend_k, angle, previous=(0.0, 0.0), dx=0.0, dirs=None):
     """Pose of the BentSheet node during bend ``bend_k`` at loaded interior ``angle``.
 
-    ``previous``: bend angles theta (>= 0) already in the sheet. Returns ``(translation, R, bendAngles)``;
+    ``previous``: bend angles theta (>= 0) already in the sheet. Returns ``(translation, R, bend angles)``;
     feed ``axis_angle(R)`` to the rotation field.
     """
     lines = bend_lines()
@@ -393,3 +393,137 @@ def panel_pose(i, bend_angles, **kw):
     edges = panel_edges(kw.get("width"), kw.get("lines"))
     r, _ = panel_transform(i, bend_angles, **kw)
     return sheet_point(i, 0.0, (edges[i] + edges[i + 1]) / 2, 0.0, bend_angles, **kw), r
+
+
+# ------------------------------------------------------------------ driving the BentSheet fold (no regeneration)
+# BentSheet.proto draws the bend radius of line j as a chain of ARC_SEGMENTS + 1 boxes and slides the chain and the
+# child panel as the bend allowance grows. A supervisor drives it through two exposed fields per bend, ``foldShift<j>``
+# and ``foldStep<j>`` (PROTO internal fields are read-only), which only move existing nodes: the node is never
+# regenerated, so the HTML5 animation recorder keeps following it and no handle goes stale.
+ARC_SEGMENTS = 6               # default of the arcSegments field (the helpers read the field of the node anyway)
+MAX_BEND_ANGLE = 3.1           # the helper clamps the angles to [0, MAX_BEND_ANGLE]
+_FOLD_EPS = 1e-9               # smaller changes of an angle are not written
+
+
+def _bend_side(j, n_bends):
+    """(parent panel, step) of bend ``j``: the panels grow from the central one, the child is ``parent + step``."""
+    root = n_bends // 2
+    return (root, -1) if j < root else (j, 1)
+
+
+def fold_values(bend_angles, *, segments=ARC_SEGMENTS, thickness=L.SHEET_T, radius=None, k_factor=K_FACTOR,
+                dirs=None):
+    """Values of the exposed fields of the BentSheet for the bend angles ``bend_angles`` (theta >= 0, rad).
+
+    Returns, per bend, ``(shift, rotation)``: ``foldShift<j>`` (x, y, z) and ``foldStep<j>`` (axis x, angle).
+    """
+    radius = inside_radius() if radius is None else radius
+    dirs = bend_dirs() if dirs is None else dirs
+    n = len(bend_angles)
+    values = []
+    for j, theta in enumerate(bend_angles):
+        theta = min(max(theta, 0.0), MAX_BEND_ANGLE)
+        _, step = _bend_side(j, n)
+        d = -1 if dirs[j] < 0 else 1
+        ba = bend_allowance(theta, radius, thickness, k_factor)
+        values.append(((0.0, -step * ba / 2, 0.0), (1.0, 0.0, 0.0, step * d * theta / segments)))
+    return values
+
+
+def fold_pose(i, bend_angles, *, width=None, lines=None, segments=ARC_SEGMENTS, thickness=L.SHEET_T, radius=None,
+              k_factor=K_FACTOR, dirs=None):
+    """Pose (position, R) of PANEL_i in the sheet frame, composed like the nodes of BentSheet.proto from
+    ``fold_values``. Must equal ``panel_pose`` (the closed form): that is what the unit tests and test_sheet check.
+    """
+    edges = panel_edges(width, lines)
+    n = len(edges) - 2
+    radius = inside_radius() if radius is None else radius
+    dirs = bend_dirs() if dirs is None else dirs
+    values = fold_values(bend_angles, segments=segments, thickness=thickness, radius=radius, k_factor=k_factor,
+                         dirs=dirs)
+    rm = radius + thickness / 2
+    root = n // 2
+    pos, r = (0.0, 0.0, 0.0), rot_x(0.0)
+    path = list(range(root + 1, i + 1)) if i > root else list(range(root - 1, i - 1, -1))
+    for child in path:
+        j = child - 1 if child > root else child
+        _, step = _bend_side(j, n)
+        parent = child - step                      # the previous panel of the path
+        shift_y = values[j][0][1]
+        d = -1 if dirs[j] < 0 else 1
+        # pivot at the centre of curvature, then the child hangs at the end of the rotated chain
+        centre = (0.0, edges[j + 1] - (edges[parent] + edges[parent + 1]) / 2 + shift_y, d * rm)
+        q = rot_x(values[j][1][3] * segments)
+        offset = (0.0, (edges[child] + edges[child + 1]) / 2 - edges[j + 1] + shift_y, -d * rm)
+        local = tuple(a + b for a, b in zip(centre, mat_vec(q, offset)))
+        pos = tuple(a + b for a, b in zip(pos, mat_vec(r, local)))
+        r = mat_mul(r, q)
+    return pos, r
+
+
+def fold_ring_pose(j, k, bend_angles, *, width=None, lines=None, segments=ARC_SEGMENTS, thickness=L.SHEET_T,
+                   radius=None, k_factor=K_FACTOR, dirs=None):
+    """Pose (position, R) of the pivot ARC_<j>_<k> in the sheet frame (``0 <= k <= segments``). The pivot is the
+    centre of curvature; the box ``k`` of the radius is centred at ``-dir * (radius + thickness / 2)`` from it, along
+    the pivot's z axis."""
+    edges = panel_edges(width, lines)
+    n = len(edges) - 2
+    radius = inside_radius() if radius is None else radius
+    dirs = bend_dirs() if dirs is None else dirs
+    parent, step = _bend_side(j, n)
+    values = fold_values(bend_angles, segments=segments, thickness=thickness, radius=radius, k_factor=k_factor,
+                         dirs=dirs)
+    d = -1 if dirs[j] < 0 else 1
+    ppos, pr = fold_pose(parent, bend_angles, width=width, lines=lines, segments=segments, thickness=thickness,
+                         radius=radius, k_factor=k_factor, dirs=dirs)
+    mid = (edges[parent] + edges[parent + 1]) / 2
+    local = (0.0, edges[j + 1] - mid + values[j][0][1], d * (radius + thickness / 2))
+    pos = tuple(a + b for a, b in zip(ppos, mat_vec(pr, local)))
+    return pos, mat_mul(pr, rot_x(k * values[j][1][3]))
+
+
+_FOLD_HANDLES = {}             # sheet node id -> (fields, parameters, last values), see set_sheet_fold
+
+
+def _fold_state(sheet):
+    key = sheet.getId()
+    if key not in _FOLD_HANDLES:
+        n = sheet.getField("bends").getCount()
+        params = {
+            "segments": sheet.getField("arcSegments").getSFInt32(),
+            "thickness": sheet.getField("thickness").getSFFloat(),
+            "radius": sheet.getField("insideRadius").getSFFloat(),
+            "k_factor": sheet.getField("kFactor").getSFFloat(),
+            "dirs": [sheet.getField("bendDirs").getMFInt32(j) for j in range(n)],
+        }
+        fields = [(sheet.getField("foldShift%d" % j), sheet.getField("foldStep%d" % j)) for j in range(n)]
+        _FOLD_HANDLES[key] = [fields, params, [None] * n]
+    return _FOLD_HANDLES[key]
+
+
+def set_sheet_fold(sheet, bend_angles):
+    """Fold the BentSheet node ``sheet`` (supervisor node, DEF SHEET) to ``bend_angles`` (theta >= 0 per bend, rad).
+
+    Only poses of existing nodes change (the exposed fields foldShift<j> / foldStep<j>): no node regeneration, the
+    HTML5 animation recorder keeps following the sheet, PANEL_i handles stay valid. A bend whose angle has not
+    changed is not written again. Returns the list of bends written.
+    """
+    fields, params, last = _fold_state(sheet)
+    if len(bend_angles) != len(fields):
+        raise ValueError("%d bend angles for a sheet with %d bends" % (len(bend_angles), len(fields)))
+    values = fold_values(bend_angles, **params)
+    written = []
+    for j, ((shift, rotation), (f_shift, f_step)) in enumerate(zip(values, fields)):
+        if last[j] is not None and abs(last[j] - rotation[3]) < _FOLD_EPS:
+            continue
+        f_shift.setSFVec3f(list(shift))
+        f_step.setSFRotation(list(rotation))
+        last[j] = rotation[3]
+        written.append(j)
+    return written
+
+
+def get_sheet_fold(sheet):
+    """Bend angles (theta, rad) currently folded into the BentSheet node ``sheet``, read back from its fields."""
+    fields, params, _ = _fold_state(sheet)
+    return [abs(f_step.getSFRotation()[3]) * params["segments"] for _, f_step in fields]

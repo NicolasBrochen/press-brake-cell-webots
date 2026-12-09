@@ -40,18 +40,19 @@ JSON messages over Emitter / Receiver (one JSON string per packet).
   `{"evt": "pinched"}` (sheet clamped), `{"evt": "bent"}` (end of the downstroke), `{"evt": "open"}` (ram back up).
 - Press -> robot and sheet, channel 5 (broadcast at every step during a bend): `{"ram": z_tip_above_die, "k": n}`.
   The robot derives the bend angle and the following pose from it with `bending.py`; the sheet (supervisor) too.
-- Sheet `BentSheet`: DEF `SHEET`; field `bendAngles` (MFFloat, rad, one per bend, 0 = flat) driven by the supervisor;
-  `getFromProtoDef("PANEL_<i>")` for the panels. The vacuum gripper "sticks" the sheet through the supervisor (no real
+- Sheet `BentSheet`: DEF `SHEET`; folded with `bending.set_sheet_fold(sheet, angles)` (rad, one per bend, 0 = flat;
+  writes the exposed `foldShift<j>` / `foldStep<j>` fields, no node regeneration, so the HTML5 animation records it),
+  read back with `bending.get_sheet_fold(sheet)`; `getFromProtoDef("PANEL_<i>")` for the panels (handles stay valid). The vacuum gripper "sticks" the sheet through the supervisor (no real
   vacuum).
 - `bending.py` (pure functions, tested): `angle_from_penetration(p)`, `penetration_for_angle(a)`,
   `follow_pose(bend_k, angle, grip_offset)` -> world pose of the gripping point, `flat_pattern()` -> blank dimensions.
 
 ## Master decisions (2026-12-07) — authoritative
 - Angles: `angle_from_penetration`, `penetration_for_angle`, `follow_pose` and the `bend` command take the INTERIOR
-  angle (π = flat); the PLC sends `math.pi - BENDS[k]["angle"]`. `bendAngles` = π - interior angle.
+  angle (π = flat); the PLC sends `math.pi - BENDS[k]["angle"]`. fold angle = π - interior angle.
   `k` starts at 0 everywhere (`bend` command, channel 5, `follow` step). `p = -ram`. Every listener of channel 5 goes
-  through `bending.BendTracker` (one per bend). After a change of `bendAngles`, get the `PANEL_i` handles again.
-- Sheet: no physics. While the robot holds it, only the robot writes its pose and `bendAngles`; otherwise the PLC
+  through `bending.BendTracker` (one per bend).
+- Sheet: no physics. While the robot holds it, only the robot writes its pose and its fold; otherwise the PLC
   (stack, centring, pallet) places it by supervisor.
 - Gripper: PROTO `SheetVacuumGripper` (OnRobot VGP20), `vac_on` with `channels` ("ABCD", "BCD", "CD").
   Sheet held FROM BELOW at the press; sequence: stack -> open centring station -> regrip from below -> bend 1 ->

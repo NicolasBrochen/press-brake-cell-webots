@@ -31,6 +31,7 @@ for _d in ("controllers/robot", "controllers/common", "tools"):
 
 import cell_poses as C                          # noqa: E402
 import layout as L                              # noqa: E402
+import bending                                  # noqa: E402
 
 CASES = {          # case: (blank used by the production after the restart, blank taken out of the cell, its pallet slot)
     "robot_error": ("SHEET_4", "SHEET_5", 0),
@@ -286,8 +287,7 @@ class Tester:
         self.run_for(1.0)
         self.check(self.lamp() != "red", "no new fault after the restart (lamps on: %s)" % self.lamp())
         node = self.sheet(good)
-        field = node.getField("bendAngles")
-        angles = [math.degrees(field.getMFFloat(i)) for i in range(2)]
+        angles = [math.degrees(a) for a in bending.get_sheet_fold(node)]
         slot = C.pallet_sheet(slot_index)
         off = math.dist(node.getPosition(), [slot[i][3] for i in range(3)])
         self.check(all(abs(a - 90) < 0.5 for a in angles) and off < 0.005,

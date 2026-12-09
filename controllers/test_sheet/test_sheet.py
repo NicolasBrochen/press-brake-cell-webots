@@ -1,9 +1,11 @@
 """Supervisor test of protos/BentSheet.proto against controllers/common/bending.py (world: worlds/test_sheet.wbt).
 
 For each part of layout.PARTS (U: SHEET / SHEET_INIT, Z: SHEET_Z / SHEET_Z_INIT, the sheets carry bendDirs):
-1. *_INIT is loaded already bent: its panels and bend radius meshes are checked as loaded.
+1. *_INIT is folded in one write of bending.set_sheet_fold: its panels and the chain of boxes of the bend radius are
+   checked, then it is unfolded again (flat sheet).
 2. The other sheet plays the two press bends from a simulated ``ram`` signal (down, springback, up), turned between
    them (U: yaw, Z: turned over); at every step the panel poses and free edges are compared with bending.py.
+No node is ever regenerated: the handles taken at the start must stay valid (the HTML5 animation recorder needs it).
 Exits with status 0 (PASS) or 1.
 """
 import math
@@ -47,12 +49,12 @@ def world_point(node, p):
     return add(node.getPosition(), B.mat_vec(mat(node.getOrientation()), p))
 
 
-def check_sheet(sheet, tag):
-    """Panel poses, flat zone ends and arcs of the node as it is now, against bending.py."""
-    angles = [sheet.getField("bendAngles").getMFFloat(j) for j in range(2)]
+def check_sheet(sheet, angles, tag):
+    """Panel poses and free edges of the node as it is now, against bending.py; the read-back fold equals ``angles``."""
     origin = sheet.getPosition()
     rs = mat(sheet.getOrientation())
     edges = B.panel_edges()
+    check(tag + " fold read back", max(abs(a - b) for a, b in zip(B.get_sheet_fold(sheet), angles)), 1e-9)
 
     def expected(p):
         return add(origin, B.mat_vec(rs, p))
@@ -73,61 +75,38 @@ def check_sheet(sheet, tag):
                 for z in (-T / 2, T / 2):
                     check(tag + " free edge", dist(world_point(panel, (x, y_m - mid, z)),
                                                    expected(B.sheet_point(i, x, y_m, z, angles))))
-        # drawn flat zone (Box) ends where the bend radius starts
-        pose = panel.getField("children").getMFNode(0)
-        size = pose.getField("children").getMFNode(0).getField("geometry").getSFNode().getField("size").getSFVec3f()
-        yc = pose.getField("translation").getSFVec3f()[1]
-        y0 = edges[i] + (B.bend_allowance(angles[i - 1]) / 2 if i > 0 else 0)
-        y1 = edges[i + 1] - (B.bend_allowance(angles[i]) / 2 if i < 2 else 0)
-        check(tag + " flat zone", max(abs(yc - size[1] / 2 - (y0 - mid)), abs(yc + size[1] / 2 - (y1 - mid))), 1e-7)
-    return panels, angles
+    return panels
 
 
 def check_arcs(sheet, angles, tag):
-    """Bend radius meshes: radii, junction with the neighbouring flat zones, closed and outward oriented."""
-    web = sheet.getFromProtoDef("PANEL_1")
+    """Bend radius: chain of boxes. Pivots at the centre of curvature, boxes at the mid-thickness radius, the first
+    one on the tangent point of the parent flat zone, the last one on the tangent point of the child flat zone."""
     edges = B.panel_edges()
-    ri = B.inside_radius()
-    for j, child, sgn in ((0, 0, -1), (1, 2, 1)):
-        arc = sheet.getFromProtoDef("ARC_%d" % j)
-        if angles[j] < 1e-4:
-            check(tag + " no arc when flat", 0.0 if arc is None else 1.0, 0.5)
-            continue
-        field = arc.getField("coord").getSFNode().getField("point")
-        pts = [field.getMFVec3f(i) for i in range(field.getCount())]
+    rm = B.inside_radius() + T / 2
+    segments = sheet.getField("arcSegments").getSFInt32()
+    check(tag + " arcSegments field", abs(segments - B.ARC_SEGMENTS), 0.5)
+    for j, (parent, child, sgn) in enumerate(((1, 0, -1), (1, 2, 1))):
+        d = B.bend_dirs()[j]
         ba = B.bend_allowance(angles[j])
-        cy, cz = edges[j + 1] - sgn * ba / 2, B.bend_dirs()[j] * (ri + T / 2)
-        for p in pts:
-            r = math.hypot(p[1] - cy, p[2] - cz)
-            check(tag + " arc radius", min(abs(r - ri), abs(r - ri - T)), 1e-7)
-        # last ring = start of the child flat zone (outer and inner faces)
-        mid = (edges[child] + edges[child + 1]) / 2
+        origin = sheet.getPosition()
+        rs = mat(sheet.getOrientation())
+        for k in range(segments + 1):
+            ring = sheet.getFromProtoDef("ARC_%d_%d" % (j, k))
+            pos, r = B.fold_ring_pose(j, k, angles, segments=segments)
+            check(tag + " ring position", dist(ring.getPosition(), add(origin, B.mat_vec(rs, pos))))
+            rw, got = B.mat_mul(rs, r), mat(ring.getOrientation())
+            check(tag + " ring orientation", max(abs(rw[a][b] - got[a][b]) for a in range(3) for b in range(3)), 1e-5)
+            centre = world_point(ring, (0.0, 0.0, -d * rm))      # centre of box k
+            # distance to the pivot: rm; angle of box k: k / segments of the bend
+            check(tag + " ring radius", abs(dist(centre, ring.getPosition()) - rm), 1e-9)
+        first = world_point(sheet.getFromProtoDef("ARC_%d_0" % j), (0.0, 0.0, -d * rm))
+        panel = sheet.getFromProtoDef("PANEL_%d" % parent)
+        mid = (edges[parent] + edges[parent + 1]) / 2
+        check(tag + " arc to parent flat zone", dist(first, world_point(panel, (0.0, edges[j + 1] - sgn * ba / 2 - mid, 0.0))), 1e-9)
+        last = world_point(sheet.getFromProtoDef("ARC_%d_%d" % (j, segments)), (0.0, 0.0, -d * rm))
         panel = sheet.getFromProtoDef("PANEL_%d" % child)
-        y_start = edges[j + 1] + sgn * ba / 2
-        d = B.bend_dirs()[j]                          # the outer face is the bottom one for dir +1, the top for -1
-        for k, z in ((-3, -d * T / 2), (-1, d * T / 2)):
-            check(tag + " arc to flange gap", dist(world_point(web, pts[k]),
-                                                   world_point(panel, (LEN / 2, y_start - mid, z))), 1e-6)
-        index = arc.getField("coordIndex")
-        volume, face = 0.0, []
-        edge_use = {}
-        for i in range(index.getCount()):
-            v = index.getMFInt32(i)
-            if v >= 0:
-                face.append(v)
-                continue
-            for a, b in zip(face, face[1:] + face[:1]):
-                edge_use[(a, b)] = edge_use.get((a, b), 0) + 1
-            for a in range(1, len(face) - 1):
-                p, q, s = pts[face[0]], pts[face[a]], pts[face[a + 1]]
-                volume += (p[0] * (q[1] * s[2] - q[2] * s[1]) - p[1] * (q[0] * s[2] - q[2] * s[0])
-                           + p[2] * (q[0] * s[1] - q[1] * s[0])) / 6
-            face = []
-        closed = all(n == 1 and edge_use.get((b, a)) == 1 for (a, b), n in edge_use.items())
-        check(tag + " arc mesh closed", 0.0 if closed else 1.0, 0.5)
-        n_seg = len(pts) // 4 - 1
-        exact = LEN * n_seg * 0.5 * math.sin(angles[j] / n_seg) * ((ri + T) ** 2 - ri ** 2)
-        check(tag + " arc signed volume (rel.)", abs(volume / exact - 1), 1e-3)
+        mid = (edges[child] + edges[child + 1]) / 2
+        check(tag + " arc to child flat zone", dist(last, world_point(panel, (0.0, edges[j + 1] + sgn * ba / 2 - mid, 0.0))), 1e-9)
 
 
 # ------------------------------------------------------------------ U, then Z
@@ -143,18 +122,29 @@ for part, sheet_def, init_def in (("U", "SHEET", "SHEET_INIT"), ("Z", "SHEET_Z",
     # ------------------------------------------------------------------ 1. loaded already bent
     robot.step(step)
     init = robot.getFromDef(init_def)
-    _, angles = check_sheet(init, "initial")
+    init_panels = [init.getFromProtoDef("PANEL_%d" % i) for i in range(3)]   # taken before the fold
+    angles = [1.3, 0.6]
+    check_sheet(init, [0.0, 0.0], "initial flat")
+    check_arcs(init, [0.0, 0.0], "initial flat")
+    B.set_sheet_fold(init, angles)
+    robot.step(step)
+    check_sheet(init, angles, "initial")
     check_arcs(init, angles, "initial")
-    print(init_def, "bendDirs", B.bend_dirs(), "bendAngles", [round(math.degrees(a), 2) for a in angles])
+    for i, node in enumerate(init_panels):           # no regeneration: the old handles give the same poses
+        check("initial old handle", dist(node.getPosition(), init.getFromProtoDef("PANEL_%d" % i).getPosition()), 1e-12)
+    print(init_def, "bendDirs", B.bend_dirs(), "fold", [round(math.degrees(a), 2) for a in angles],
+          "written bends", B.set_sheet_fold(init, [0.0, 0.0]))
+    robot.step(step)
+    check_sheet(init, [0.0, 0.0], "initial unfolded")
+    check_arcs(init, [0.0, 0.0], "initial unfolded")
 
     # ------------------------------------------------------------------ 2. the two press bends
-    sheet = robot.getFromDef(sheet_def)              # handles taken once: they must survive the regenerations
-    f_angles = sheet.getField("bendAngles")
+    sheet = robot.getFromDef(sheet_def)              # handles taken once: they must stay valid (no regeneration)
     f_pos = sheet.getField("translation")
     f_rot = sheet.getField("rotation")
-    old_panel = sheet.getFromProtoDef("PANEL_0")
+    old_panels = [sheet.getFromProtoDef("PANEL_%d" % i) for i in range(3)]
     done = [0.0, 0.0]
-    regenerations, regeneration_wall = 0, 0.0
+    writes, write_wall = 0, 0.0
 
     for k in (0, 1):
         tracker = B.BendTracker()
@@ -175,14 +165,11 @@ for part, sheet_def, init_def in (("U", "SHEET", "SHEET_INIT"), ("Z", "SHEET_Z",
             f_pos.setSFVec3f(list(pos))
             f_rot.setSFRotation(list(B.axis_angle(r)))
             t0 = time.perf_counter()
-            for j in range(2):
-                if abs(f_angles.getMFFloat(j) - theta[j]) > 1e-12:
-                    f_angles.setMFFloat(j, theta[j])
-                    regenerations += 1
+            writes += len(B.set_sheet_fold(sheet, theta))
             robot.step(step)
-            regeneration_wall += time.perf_counter() - t0
-            panels, got = check_sheet(sheet, "bend %d" % (k + 1))
-            check("bendAngles field", max(abs(x - y) for x, y in zip(got, theta)), 1e-9)
+            write_wall += time.perf_counter() - t0
+            panels = check_sheet(sheet, theta, "bend %d" % (k + 1))
+            got = theta
             # independent reference: free edge of the backgauge leg, from the press section model
             flange_len = L.BENDS[k]["dist"]
             edge_y = sgn * W / 2
@@ -207,7 +194,7 @@ for part, sheet_def, init_def in (("U", "SHEET", "SHEET_INIT"), ("Z", "SHEET_Z",
     f_pos.setSFVec3f([0.0, 0.0, 0.0])
     f_rot.setSFRotation([0, 0, 1, 0])
     robot.step(step)
-    panels, got = check_sheet(sheet, "final")
+    panels = check_sheet(sheet, done, "final")
     fp = B.flat_pattern()
     lines = B.bend_lines()
     tip0 = world_point(panels[0], (0.0, -L.BENDS[0]["dist"] / 2, -B.bend_dirs()[0] * T / 2))
@@ -224,12 +211,11 @@ for part, sheet_def, init_def in (("U", "SHEET", "SHEET_INIT"), ("Z", "SHEET_Z",
 t0 = time.perf_counter()
 for _ in range(100):
     robot.step(step)
-print("mean wall time of a step without regeneration: %.1f ms" % (10 * (time.perf_counter() - t0)))
-stale = old_panel.getPosition()                   # handle taken before the first regeneration
-fresh = sheet.getFromProtoDef("PANEL_0").getPosition()
-print("PANEL_0 position: stale handle %s, fresh handle %s" % (["%.4f" % v for v in stale], ["%.4f" % v for v in fresh]))
-print("regenerations: %d, mean wall time per regenerating step: %.1f ms (including the step)"
-      % (regenerations, 1000 * regeneration_wall / max(regenerations, 1)))
+print("mean wall time of a step: %.1f ms" % (10 * (time.perf_counter() - t0)))
+for i, node in enumerate(old_panels):             # handles of the first sheet taken before the folds
+    check("PANEL_%d handle kept" % i, dist(node.getPosition(), sheet.getFromProtoDef("PANEL_%d" % i).getPosition()), 1e-12)
+print("fold writes: %d bend writes, mean wall time per writing step: %.1f ms (including the step)"
+      % (writes, 1000 * write_wall / max(writes, 1)))
 for name in sorted(worst):
     print("  %-40s max %.2e" % (name, worst[name]))
 for line in failures:

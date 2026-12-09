@@ -1,19 +1,29 @@
 #VRML_SIM R2025a utf8
 # template language: javascript
-# Sheet-metal blank folding along lines parallel to its x axis: one panel per flat zone, linked by HingeJoints, with
-# the air-bent radius drawn between them. Same kinematics as controllers/common/bending.py (panel_transform).
+# Sheet-metal blank folding along lines parallel to its x axis: one panel per flat zone, the air-bent radius drawn
+# between them. Same kinematics as controllers/common/bending.py (panel_transform).
+#
+# THE FOLD IS DRIVEN WITHOUT REGENERATING THE NODE (the HTML5 animation recorder loses any regenerated node). The
+# template depends on the geometry only (bends, bendDirs, dimensions, maxBendAngle, arcSegments). The fold is
+# written by a supervisor into two exposed fields per bend, bending.set_sheet_fold(sheet, angles) being the helper
+# to use (PROTO internal fields are read-only for a supervisor, hence the exposed fields):
+#   foldShift<j>: SFVec3f (0, -step * allowance / 2, 0): slides the arc and the child panel along y, the bend
+#                 allowance of the neutral fibre growing with the angle (step = +1 child towards +y, -1 towards -y)
+#   foldStep<j>:  SFRotation (1 0 0, step * dir * theta / arcSegments): the bend radius is a chain of arcSegments + 1
+#                 thin boxes, each one rotated by that step from the previous; the child panel hangs at the end of
+#                 the chain. Both are the identity when the sheet is flat, whatever the geometry.
+# A flat zone is drawn with the box of the largest bend (maxBendAngle); a sliding box of the arc chain, attached to
+# the tangent point, covers what the true flat zone is longer by at smaller angles.
 #
 # Origin: centre of the central panel (the web), at mid-thickness. x along the bend lines, y across them, +z towards
 # the side where a bendDirs +1 flange folds (U: inside of the channel). Flat sheet resting on a table of height h:
 # translation z = h + thickness / 2.
-# bends:      bend line positions on the flat blank, from its -y edge, increasing.
-# bendAngles: bend angle (deflection) of each line, rad, 0 = flat, clamped to [0, 3.1]; NOT the interior angle.
-#             Never negative: the side is given by bendDirs.
+# bends:      bend line positions on the flat blank, from its -y edge, increasing. At most 2 (U, Z).
 # bendDirs:   per line, +1 the outer panel folds towards +z, -1 towards -z (U: [1, 1], Z: [1, -1]).
-# Internal DEFs (supervisor: getFromProtoDef): PANEL_0..n (towards +y; frame = material centre of the nominal panel,
-# identity when flat), HINGE_0..n-1, ARC_0..n-1 (bend radius mesh, only present while that bend angle > 0).
-# Changing bendAngles regenerates the node: get the PANEL_i / ARC_j handles again afterwards (the handle of the
-# sheet itself and of its fields stays valid).
+# Internal DEFs (supervisor: getFromProtoDef, read only): PANEL_0..n (towards +y; frame = material centre of the
+# nominal panel, identity when flat), ARC_<j>_<k>: pivot of box k (0..arcSegments) of the radius of bend j, at the
+# centre of curvature, box centre at 0 0 -dir * (insideRadius + thickness / 2) from it.
+# The handles never go stale. The sheet bends nowhere on its own: the old bendAngles field is gone.
 # No Physics: the sheet only moves when a supervisor moves it. collision TRUE adds a static boundingObject.
 
 PROTO BentSheet [
@@ -24,25 +34,33 @@ PROTO BentSheet [
   field SFFloat    width         0.3              # flat blank, along y (defaults: copy of layout.py, tested)
   field SFFloat    thickness     0.002
   field MFFloat    bends         [0.06, 0.24]
-  field MFFloat    bendAngles    [0, 0]
   field MFInt32    bendDirs      [1, 1]
   field SFFloat    insideRadius  0.00256          # air-formed radius (0.16 x V16)
   field SFFloat    kFactor       0.33
+  field SFFloat    maxBendAngle  1.75             # rad: largest bend the drawing is exact for (above: tiny gaps)
+  field SFInt32    arcSegments   6                # rotation steps of the bend radius (arcSegments + 1 boxes)
   field SFColor    color         0.62 0.64 0.66   # galvanized steel
   field SFBool     collision     FALSE
+  field SFVec3f    foldShift0    0 0 0            # driven by bending.set_sheet_fold, see above
+  field SFRotation foldStep0     1 0 0 0
+  field SFVec3f    foldShift1    0 0 0
+  field SFRotation foldStep1     1 0 0 0
 ]
 {
   %<
     const L = fields.length.value, W = fields.width.value, T = fields.thickness.value;
     const ri = fields.insideRadius.value, K = fields.kFactor.value, rm = ri + T / 2;
-    const bends = fields.bends.value, given = fields.bendAngles.value, c = fields.color.value;
+    const bends = fields.bends.value, c = fields.color.value;
     const n = bends.length;
-    const th = [], ba = [], dir = [];
-    for (let j = 0; j < n; j++) {
+    if (n > 2)
+      throw new Error('BentSheet: at most 2 bends (one foldShift / foldStep pair of exposed fields per bend)');
+    const M = Math.max(2, fields.arcSegments.value);
+    const baMax = fields.maxBendAngle.value * (ri + K * T);       // widest bend allowance the boxes are sized for
+    const chord = 2 * rm * Math.sin(fields.maxBendAngle.value / (2 * M)) * 1.05 + 0.0002;
+    const ext = baMax / 2 + 0.0005;                               // sliding box of a flat zone, overlaps its panel
+    const dir = [];
+    for (let j = 0; j < n; j++)
       dir.push(j < fields.bendDirs.value.length && fields.bendDirs.value[j] < 0 ? -1 : 1);
-      th.push(Math.min(Math.max(j < given.length ? given[j] : 0, 0), 3.1));
-      ba.push(th[j] * (ri + K * T));
-    }
     const edges = [-W / 2];
     for (let j = 0; j < n; j++)
       edges.push(bends[j] - W / 2);
@@ -52,70 +70,42 @@ PROTO BentSheet [
     const f = (v) => (Math.abs(v) < 1e-10 ? 0 : Number(v.toFixed(10)));
     const app = 'appearance PBRAppearance { baseColor ' + c.r + ' ' + c.g + ' ' + c.b +
                 ' roughness 0.42 metalness 0.85 }';
+    const box = (cy, cz, length) => 'Pose { translation 0 ' + f(cy) + ' ' + f(cz) + ' children [ Shape { ' + app +
+                ' geometry Box { size ' + f(L) + ' ' + f(length) + ' ' + f(T) + ' } } ] }';
 
-    // flat zone of panel i, in the panel frame: [centre along y, length]
+    // drawn flat zone of panel i (largest bend allowance on both sides): [centre along y in the panel frame, length]
     function flat(i) {
-      const y0 = edges[i] + (i > 0 ? ba[i - 1] / 2 : 0);
-      const y1 = edges[i + 1] - (i < n ? ba[i] / 2 : 0);
+      const y0 = edges[i] + (i > 0 ? baMax / 2 : 0);
+      const y1 = edges[i + 1] - (i < n ? baMax / 2 : 0);
       return [(y0 + y1) / 2 - mid(i), Math.max(y1 - y0, 0.0001)];
     }
 
-    // bend radius of line j, drawn in the frame of the parent panel p (step = +1 child towards +y, -1 towards -y)
+    // chain of boxes of bend j (parent panel p, step = +1 child towards +y, -1 towards -y), pivots at the centre of
+    // curvature C. Box k sits at -dir * rm below its pivot, pivot k + 1 is rotated by foldStep from pivot k. The
+    // child panel hangs at the end of the chain, at (C + (0, mid(child) - edge, -dir * rm) + shift).
     function arc(j, p, step) {
-      if (th[j] < 1e-4)
-        return '';
-      const cy = edges[j + 1] - step * ba[j] / 2 - mid(p), d = dir[j];
-      const N = Math.max(2, Math.ceil(th[j] / 0.15));
-      const pts = [], idx = [];
-      for (let k = 0; k <= N; k++) {
-        const a = th[j] * k / N;
-        for (const r of [ri + T, ri])  // outer then inner face of the bend (outer = bottom face for dir +1)
-          for (const x of [-L / 2, L / 2])
-            pts.push(f(x) + ' ' + f(cy + step * r * Math.sin(a)) + ' ' + f(d * (rm - r * Math.cos(a))));
+      const cz = dir[j] * rm, child = p + step;
+      function ring(k) {
+        let s = 'DEF ARC_' + j + '_' + k + ' Pose {' + (k > 0 ? ' rotation IS foldStep' + j : '') + ' children [ ' +
+                box(0, -cz, chord) + ' ';
+        if (k < M)
+          return s + ring(k + 1) + ' ] }';
+        return s + box(step * ext / 2, -cz, ext) + ' Pose { translation 0 ' + f(mid(child) - edges[j + 1]) + ' ' +
+               f(-cz) + ' children [ Pose { translation IS foldShift' + j + ' children [ ' + panel(child, [step]) +
+               ' ] } ] } ] }';
       }
-      // per ring: 0 outer -x, 1 outer +x, 2 inner -x, 3 inner +x
-      function face(v) {
-        if (step * d < 0)  // each mirroring flips the winding
-          v.reverse();
-        idx.push(v.join(' ') + ' -1');
-      }
-      for (let k = 0; k < N; k++) {
-        const a = 4 * k, b = 4 * (k + 1);
-        face([a + 0, b + 0, b + 1, a + 1]);  // outer
-        face([a + 2, a + 3, b + 3, b + 2]);  // inner
-        face([a + 0, a + 2, b + 2, b + 0]);  // end x = -L/2
-        face([a + 1, b + 1, b + 3, a + 3]);  // end x = +L/2
-      }
-      face([0, 1, 3, 2]);
-      face([4 * N + 0, 4 * N + 2, 4 * N + 3, 4 * N + 1]);
-      return 'Shape { ' + app + ' geometry DEF ARC_' + j + ' IndexedFaceSet { coord Coordinate { point [ ' +
-             pts.join(', ') + ' ] } coordIndex [ ' + idx.join(' ') + ' ] creaseAngle 0.6 } }';
+      return 'Pose { translation 0 ' + f(edges[j + 1] - mid(p)) + ' ' + f(cz) + ' children [ Pose { translation IS ' +
+             'foldShift' + j + ' children [ ' + box(-step * ext / 2, -cz, ext) + ' ' + ring(0) + ' ] } ] }';
     }
 
-    // joint and child panel c = p + step, expressed in the frame of the parent panel p
-    function joint(p, step) {
-      const child = p + step;
-      if (child < 0 || child > n)
-        return '';
-      const j = step > 0 ? p : child;
-      const a = step * dir[j] * th[j], cz = dir[j] * rm;
-      const cy = edges[j + 1] - step * ba[j] / 2 - mid(p);
-      const dy = mid(child) - (edges[j + 1] + step * ba[j] / 2), dz = -cz;
-      const ty = cy + Math.cos(a) * dy - Math.sin(a) * dz;
-      const tz = cz + Math.sin(a) * dy + Math.cos(a) * dz;
-      return arc(j, p, step) +
-        ' DEF HINGE_' + j + ' HingeJoint { jointParameters HingeJointParameters { position ' + f(a) +
-        ' axis 1 0 0 anchor 0 ' + f(cy) + ' ' + f(cz) + ' } endPoint ' +
-        panel(child, [step], ' translation 0 ' + f(ty) + ' ' + f(tz) + ' rotation 1 0 0 ' + f(a)) + ' }';
-    }
-
-    function panel(i, steps, pose) {
+    function panel(i, steps) {
       const fl = flat(i);
-      let s = 'DEF PANEL_' + i + ' Solid {' + pose + ' name "panel ' + i + '" children [ ' +
-              'Pose { translation 0 ' + f(fl[0]) + ' 0 children [ Shape { ' + app + ' geometry Box { size ' +
-              f(L) + ' ' + f(fl[1]) + ' ' + f(T) + ' } } ] } ';
-      for (const step of steps)
-        s += joint(i, step) + ' ';
+      let s = 'DEF PANEL_' + i + ' Solid { name "panel ' + i + '" children [ ' + box(fl[0], 0, fl[1]) + ' ';
+      for (const step of steps) {
+        const child = i + step;
+        if (child >= 0 && child <= n)
+          s += arc(step > 0 ? i : child, i, step) + ' ';
+      }
       s += ']';
       if (fields.collision.value)
         s += ' boundingObject Pose { translation 0 ' + f(fl[0]) + ' 0 children [ Box { size ' + f(L) + ' ' +
@@ -128,7 +118,7 @@ PROTO BentSheet [
     rotation IS rotation
     name IS name
     children [
-      %<= panel(root, [-1, 1], '') >%
+      %<= panel(root, [-1, 1]) >%
     ]
   }
 }

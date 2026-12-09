@@ -19,12 +19,11 @@ DirectionalLight {
 DEF SHEET BentSheet {
   translation 0 1 1.001
 }
-# loaded already bent (and with the static boundingObject), to check the template without any field change
+# folded by the controller in one write (and with the static boundingObject)
 DEF SHEET_INIT BentSheet {
   translation 0.6 0.3 0.5
   rotation 0.2673 0.5345 0.8018 0.7
   name "sheet init"
-  bendAngles [ 1.3, 0.6 ]
   collision TRUE
 }
 # the Z profile: wider blank (layout.PART_BLANK_W), second flange folding the other way
@@ -39,7 +38,6 @@ DEF SHEET_Z_INIT BentSheet {
   translation -0.6 0.3 0.5
   rotation 0.2673 0.5345 0.8018 0.7
   name "sheet z init"
-  bendAngles [ 1.3, 0.6 ]
   width 0.395
   bends [ 0.06, 0.335 ]
   bendDirs [ 1, -1 ]

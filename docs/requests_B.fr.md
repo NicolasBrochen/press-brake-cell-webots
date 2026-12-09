@@ -77,3 +77,12 @@ jamais portée par son signe. Pour un pli de direction -1, la tôle est posée f
 (`bending.sheet_face_up`, `press_sheet_rotation`). Le monde d'une autre pièce que le U porte
 `controllerArgs "--part=Z"` sur `ROBOT` et `PLC`. »
 
+
+15. **[Tour 7, pour le maître] `CLAUDE.md` décrit encore la tôle qui se régénère.** Section Interfaces : remplacer
+« champ `bendAngles` (MFFloat ...) piloté par le superviseur » par : « le pliage est piloté par
+`bending.set_sheet_fold(sheet, bend_angles)` (theta >= 0 par pli, = pi - angle intérieur ; poses de nœuds existants
+seulement, le nœud n'est jamais régénéré ; `bending.get_sheet_fold(sheet)` le relit). `BentSheet` n'a plus de champ
+`bendAngles`. » Dans les décisions du maître : supprimer « Après un changement de `bendAngles`, reprendre les handles
+`PANEL_i` » (les handles ne deviennent jamais périmés) et écrire « seul le robot plie la tôle » à la place de « seul le
+robot écrit sa pose et `bendAngles` ». Le pli = les champs exposés `foldShift<j>` / `foldStep<j>` (ne jamais les écrire à
+la main, `PANEL_i` et `ARC_<j>_<k>` sont en lecture seule pour un superviseur).

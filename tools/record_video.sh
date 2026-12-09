@@ -42,7 +42,7 @@ if [ "$SOURCE" = head ]; then
 else
   cp -r "$ROOT/controllers" "$ROOT/protos" "$ROOT/worlds" "$BUILD/"
 fi
-for mesh in amada onrobot_vgp20; do                       # not in git
+for mesh in amada onrobot_vgp20; do                       # also in git now; kept for older checkouts
   cp -r "$ROOT/protos/meshes/$mesh" "$BUILD/protos/meshes/"
 done
 rm -rf "$BUILD/controllers/video_recorder"

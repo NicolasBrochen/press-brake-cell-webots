@@ -39,17 +39,18 @@ Messages JSON par Emitter / Receiver (une chaîne JSON par paquet).
   `{"evt": "pinched"}` (tôle pincée), `{"evt": "bent"}` (fin de descente), `{"evt": "open"}` (coulisseau remonté).
 - Presse -> robot et tôle, canal 5 (diffusion à chaque pas pendant un pli) : `{"ram": z_tip_above_die, "k": n}`.
   Le robot en déduit l'angle de pli et la pose de suivi avec `bending.py` ; la tôle (supervisor) aussi.
-- Tôle `BentSheet` : DEF `SHEET` ; champ `bendAngles` (MFFloat, rad, un par pli, 0 = plat) piloté par le superviseur ;
-  `getFromProtoDef("PANEL_<i>")` pour les panneaux. La ventouse « colle » la tôle par le superviseur (pas de vrai vide).
+- Tôle `BentSheet` : DEF `SHEET` ; pliée par `bending.set_sheet_fold(sheet, angles)` (rad, un par pli, 0 = plat ;
+  écrit les champs exposés `foldShift<j>` / `foldStep<j>`, sans régénération du nœud, donc enregistré par l'animation
+  HTML5), relue par `bending.get_sheet_fold(sheet)` ; `getFromProtoDef("PANEL_<i>")` pour les panneaux (handles stables). La ventouse « colle » la tôle par le superviseur (pas de vrai vide).
 - `bending.py` (fonctions pures, testées) : `angle_from_penetration(p)`, `penetration_for_angle(a)`,
   `follow_pose(bend_k, angle, grip_offset)` -> pose monde du point de préhension, `flat_pattern()` -> cotes du flan.
 
 ## Décisions du maître (2026-12-07) — font foi
 - Angles : `angle_from_penetration`, `penetration_for_angle`, `follow_pose` et la commande `bend` prennent l'angle
-  INTÉRIEUR (π = plat) ; l'automate envoie `math.pi - BENDS[k]["angle"]`. `bendAngles` = π - angle intérieur.
+  INTÉRIEUR (π = plat) ; l'automate envoie `math.pi - BENDS[k]["angle"]`. angle de pli = π - angle intérieur.
   `k` commence à 0 partout (commande `bend`, canal 5, étape `follow`). `p = -ram`. Tout auditeur du canal 5 passe par
-  `bending.BendTracker` (un par pli). Après un changement de `bendAngles`, reprendre les handles `PANEL_i`.
-- Tôle : sans physique. Tant que le robot la tient, il écrit seul sa pose et `bendAngles` ; sinon l'automate
+  `bending.BendTracker` (un par pli).
+- Tôle : sans physique. Tant que le robot la tient, il écrit seul sa pose et son pliage ; sinon l'automate
   (pile, centrage, palette) la place par superviseur.
 - Préhenseur : PROTO `SheetVacuumGripper` (OnRobot VGP20), `vac_on` avec `channels` ("ABCD", "BCD", "CD").
   Tôle tenue PAR DESSOUS à la presse ; déroulé : pile -> poste de centrage ajouré -> reprise par dessous -> pli 1 ->

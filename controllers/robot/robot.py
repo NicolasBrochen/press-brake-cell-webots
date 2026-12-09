@@ -17,11 +17,11 @@ Steps (p/a/x = world pose of the gripper TCP: position, suction direction, long 
                                                           attached if all 4 cups of every listed vacuum channel lie on
                                                           a flat face of it; without "channels", all the sealing
                                                           channels are used (at least 2). From then on the robot alone
-                                                          writes its pose and bendAngles, until vac_off
+                                                          writes its pose and its fold, until vac_off
     {"t": "vac_off"}
     {"t": "follow", "bend": k, "sheet": true}             rides the sheet during bend k (0-based) from the channel-5
                                                           ram values, until the press reports the ram open; also drives
-                                                          SHEET.bendAngles[k] unless "sheet" is false
+                                                          the fold of the sheet (bending.set_sheet_fold) unless "sheet" is false
     {"t": "req", "what": ...}  waits for {"cmd": "ack"}        {"t": "evt", "name": ...}  sends an event
 Robot -> PLC:  {"evt": "ready"}, "gripped" {sheet, channels}, "released" {sheet, p, R}, "following", "followed",
                "req", <evt names>,
@@ -99,8 +99,8 @@ class CellRobot(Supervisor):
         self.rewind = False
 
     def tcp_node(self):
-        """DEF TCP of the gripper, looked up at every use: regenerating another PROTO (SHEET.bendAngles) invalidates the
-        handles of PROTO-internal nodes."""
+        """DEF TCP of the gripper, looked up at every use (a handle of a PROTO-internal node goes stale if that PROTO is
+        ever regenerated; the sheet fold no longer regenerates anything)."""
         slot = self.getSelf().getField("toolSlot")
         for i in range(slot.getCount()):
             node = slot.getMFNode(i).getFromProtoDef("TCP")
@@ -134,8 +134,7 @@ class CellRobot(Supervisor):
         if node is None:
             raise StepError("no node DEF %s" % name)
         Ttcp, Tsheet = self.tcp_cmd(), pose_of(node)
-        angles = node.getField("bendAngles")
-        angles = [angles.getMFFloat(i) for i in range(angles.getCount())]
+        angles = bending.get_sheet_fold(node)
         sealing = P.sealing_channels(Ttcp, Tsheet, angles)
         channels = sealing if wanted is None else str(wanted)
         missing = [c for c in channels if c not in sealing]
@@ -180,7 +179,8 @@ class CellRobot(Supervisor):
             if math.hypot(dy, dz) > PRESENT_TOL[0] or ang > PRESENT_TOL[1]:
                 raise StepError("follow: sheet not flat on the die (dy %.1f mm, dz %.1f mm, %.1f deg)"
                                 % (dy * 1e3, dz * 1e3, math.degrees(ang)))
-        st.update(_k=k, _motion=motion, _tracker=bending.BendTracker(), _seen=False, _idle=0.0, _bent=False)
+        st.update(_k=k, _motion=motion, _tracker=bending.BendTracker(), _seen=False, _idle=0.0, _bent=False,
+                  _fold=None if self.held is None else bending.get_sheet_fold(self.held[0]))
         self.ram_packets = []                           # packets of an earlier cycle
         self.send("following", bend=k)
 
@@ -205,10 +205,10 @@ class CellRobot(Supervisor):
             raise StepError("follow: configuration jump")
         self.q_cmd = q
         if self.held is not None and st.get("sheet", True):
-            field = self.held[0].getField("bendAngles")
             theta = bending.bend_from_interior(tracker.angle)
-            if abs(field.getMFFloat(k) - theta) > 1e-4:
-                field.setMFFloat(k, theta)
+            if abs(st["_fold"][k] - theta) > 1e-4:          # poses of existing nodes only: no regeneration
+                st["_fold"][k] = theta
+                bending.set_sheet_fold(self.held[0], st["_fold"])
         st["_bent"] = st["_bent"] or tracker.min_loaded < math.radians(175)
         done = last.get("phase") == "open" if "phase" in last else st["_bent"] and ram > 0.05
         if done:

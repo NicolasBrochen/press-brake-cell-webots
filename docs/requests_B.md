@@ -75,3 +75,11 @@ code that ignores the directions still gives right results on the U). Proposed t
 carried by its sign. For a bend of direction -1, the sheet lies -z face up on the die (`bending.sheet_face_up`,
 `press_sheet_rotation`). The world of a part other than the U carries `controllerArgs "--part=Z"` on `ROBOT` and
 `PLC`."
+
+15. **[Round 7, for the master] `CLAUDE.md` still describes the regenerating sheet.** Interfaces section: replace
+"field `bendAngles` (MFFloat ...) driven by the supervisor" by: "the fold is driven by `bending.set_sheet_fold(sheet,
+bend_angles)` (theta >= 0 per bend, = pi - interior angle; poses of existing nodes only, the node is never regenerated;
+`bending.get_sheet_fold(sheet)` reads it back). `BentSheet` has no `bendAngles` field any more." In the Master
+decisions: delete "After a change of `bendAngles`, get the `PANEL_i` handles again" (handles never go stale) and write
+"only the robot folds the sheet" instead of "only the robot writes its pose and `bendAngles`". Fold = the exposed fields
+`foldShift<j>` / `foldStep<j>` (never write them by hand, `PANEL_i` and `ARC_<j>_<k>` are read-only for a supervisor).

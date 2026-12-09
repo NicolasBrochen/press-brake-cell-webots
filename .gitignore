@@ -4,3 +4,5 @@ worlds/.*
 cad/
 controllers/mcp_bridge/
 controllers/mcp_robot/
+site/
+.site_build/

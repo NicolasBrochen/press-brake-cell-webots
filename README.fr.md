@@ -12,6 +12,9 @@ pli** et dépose les profilés finis sur une palette Euro. La cellule produit de
 
 ## Vidéos
 
+**Animation 3D interactive (sans installation) :** <https://nicolasbrochen.github.io/press-brake-cell-webots/>
+(profilé U et profilé Z, construite par `tools/build_site.sh`).
+
 | Profilé en U | Profilé en Z |
 |---|---|
 | [![Un cycle U](docs/cycle_U.jpg)](docs/cycle_U.mp4) | [![Un cycle Z](docs/cycle_Z.jpg)](docs/cycle_Z.mp4) |

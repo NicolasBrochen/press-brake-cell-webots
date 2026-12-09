@@ -277,8 +277,7 @@ class CellPLC:
         node.getField("rotation").setSFRotation(list(bending.axis_angle([row[:3] for row in T[:3]])))
 
     def bend_angles(self, name):
-        field = self.sheets[name].getField("bendAngles")
-        return [math.degrees(field.getMFFloat(i)) for i in range(field.getCount())]
+        return [math.degrees(a) for a in bending.get_sheet_fold(self.sheets[name])]
 
     def finished_in_slot(self, name, slot):
         bent = all(abs(a - math.degrees(b["angle"])) <= 0.5 for a, b in zip(self.bend_angles(name), L.BENDS))
