@@ -7,7 +7,7 @@ prend des flans d'acier de 2 mm sur une pile, les présente contre la butée arr
 pli** et dépose les profilés finis sur une palette Euro. La cellule produit deux pièces : un U et un Z.
 
 > **CAO de tiers.** La cellule repose sur des modèles CAO de fabricants et de la communauté qui ne sont couverts par
-> *aucune* licence accordée ici, et les maillages Amada et OnRobot ne sont pas dans le dépôt. Lire
+> *aucune* licence accordée ici. Lire
 > [Crédits et licences](#crédits-et-licences) avant toute réutilisation ou redistribution.
 
 ## Vidéos
@@ -77,10 +77,10 @@ revient au repos et la production reprend avec le flan suivant. Défauts et red�
 - Les deux fichiers STEP ci-dessous, pour régénérer les maillages absents de git.
 - Sous WSL, pour `tools/run_windows.sh` : Webots et Python installés côté Windows.
 
-### Régénérer les maillages manquants (une fois)
+### Régénérer les maillages (facultatif)
 
-Les maillages Amada et OnRobot sont exclus de git. Sans eux les mondes de la cellule ne se chargent pas (seuls les
-tests de pliage et `worlds/test_sheet.wbt` fonctionnent). Les STEP sont à obtenir soi-même, selon leurs conditions :
+Les maillages Amada et OnRobot sont dans le dépôt. Pour les régénérer, les STEP sont à obtenir soi-même, selon leurs
+conditions :
 
 - `cad/amada/Amada 100-3 Bending Machine.stp` : modèle communautaire d'une presse Amada 100-3 ;
 - `cad/onrobot/315_vgp20_tool.step` : modèle VGP20 d'OnRobot.
@@ -176,8 +176,8 @@ conditions de leurs propriétaires.
 
 | Élément | Origine | Conditions |
 |---|---|---|
-| Presse Amada 100-3 (`PressBrake.proto`, `meshes/amada`) | modèle CAO communautaire (Autodesk Inventor, 2013) ; poinçon et matrice ajoutés | **aucune licence connue** : usage privé seulement ; maillages **absents du dépôt** |
-| Préhenseur OnRobot VGP20 (`SheetVacuumGripper.proto`, `meshes/onrobot_vgp20`) | CAO du fabricant | ne pas redistribuer ; maillages **absents du dépôt** |
+| Presse Amada 100-3 (`PressBrake.proto`, `meshes/amada`) | modèle CAO communautaire (Autodesk Inventor, 2013) ; poinçon et matrice ajoutés | **aucune licence connue** ; maillages inclus, convertis par ce projet |
+| Préhenseur OnRobot VGP20 (`SheetVacuumGripper.proto`, `meshes/onrobot_vgp20`) | CAO du fabricant | conditions du fabricant ; maillages inclus, convertis par ce projet |
 | Robot UR20 (`UR20Cad.proto`, `meshes/ur20`) | STEP officiel © Universal Robots A/S ; paramètres DH officiels | conditions d'Universal Robots sur la documentation graphique (copie avec les maillages) |
 | Scrutateur SICK microScan3 | CAO du fabricant (SICK AG) | pas de redistribution sans accord du propriétaire |
 | Colonne Werma KombiSIGN 71 | export TraceParts / RS Components | pas de redistribution sans accord du propriétaire |

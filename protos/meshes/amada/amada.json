@@ -1,0 +1,368 @@
+{
+ "source": "Amada 100-3 Bending Machine.stp",
+ "source_sha256": "f88743fc5cb723974ffe56054ab1e4924af3d41e54d0e56145140981e261e493",
+ "solids": 942,
+ "kept": 259,
+ "dropped": 683,
+ "triangles": 228174,
+ "floor_below_die_top": 1.0925,
+ "die_body_h": 0.046,
+ "punch_h": 0.11,
+ "finger_x": 0.13999999999999999,
+ "cad_pose": {
+  "ram": 0.0486,
+  "x": 0.71895,
+  "r": -0.0086
+ },
+ "groups": {
+  "static": {
+   "step_ref_xy_mm": [
+    7.75,
+    155.1
+   ],
+   "step_mid_z_mm": 1555.0,
+   "parent": null,
+   "axis": null,
+   "joint_range": null
+  },
+  "ram": {
+   "step_ref_xy_mm": [
+    7.75,
+    203.7
+   ],
+   "step_mid_z_mm": 1555.0,
+   "parent": "static",
+   "axis": [
+    0,
+    0,
+    1
+   ],
+   "joint_range": [
+    -0.00628,
+    0.11
+   ]
+  },
+  "bgx": {
+   "step_ref_xy_mm": [
+    726.7,
+    155.1
+   ],
+   "step_mid_z_mm": 1555.0,
+   "parent": "static",
+   "axis": [
+    0,
+    1,
+    0
+   ],
+   "joint_range": [
+    0.03,
+    0.5
+   ]
+  },
+  "bgr": {
+   "step_ref_xy_mm": [
+    726.7,
+    146.5
+   ],
+   "step_mid_z_mm": 1555.0,
+   "parent": "bgx",
+   "axis": [
+    0,
+    0,
+    1
+   ],
+   "joint_range": [
+    0.0,
+    0.12
+   ]
+  }
+ },
+ "files": [
+  {
+   "group": "bgr",
+   "material": "4f4f4f",
+   "rgb": [
+    0.31,
+    0.31,
+    0.31
+   ],
+   "file": "amada_bgr_4f4f4f.obj",
+   "triangles": 5228
+  },
+  {
+   "group": "bgr",
+   "material": "525252",
+   "rgb": [
+    0.32,
+    0.32,
+    0.32
+   ],
+   "file": "amada_bgr_525252.obj",
+   "triangles": 11952
+  },
+  {
+   "group": "bgr",
+   "material": "bfbfbf",
+   "rgb": [
+    0.75,
+    0.75,
+    0.75
+   ],
+   "file": "amada_bgr_bfbfbf.obj",
+   "triangles": 376
+  },
+  {
+   "group": "bgr",
+   "material": "d9d6d6",
+   "rgb": [
+    0.85,
+    0.84,
+    0.84
+   ],
+   "file": "amada_bgr_d9d6d6.obj",
+   "triangles": 1264
+  },
+  {
+   "group": "bgr",
+   "material": "ffffff",
+   "rgb": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "file": "amada_bgr_ffffff.obj",
+   "triangles": 6068
+  },
+  {
+   "group": "bgx",
+   "material": "525252",
+   "rgb": [
+    0.32,
+    0.32,
+    0.32
+   ],
+   "file": "amada_bgx_525252.obj",
+   "triangles": 6064
+  },
+  {
+   "group": "bgx",
+   "material": "f2eded",
+   "rgb": [
+    0.95,
+    0.93,
+    0.93
+   ],
+   "file": "amada_bgx_f2eded.obj",
+   "triangles": 6938
+  },
+  {
+   "group": "ram",
+   "material": "525252",
+   "rgb": [
+    0.32,
+    0.32,
+    0.32
+   ],
+   "file": "amada_ram_525252.obj",
+   "triangles": 21288
+  },
+  {
+   "group": "ram",
+   "material": "bfbfbf",
+   "rgb": [
+    0.75,
+    0.75,
+    0.75
+   ],
+   "file": "amada_ram_bfbfbf.obj",
+   "triangles": 21476
+  },
+  {
+   "group": "ram",
+   "material": "d40000",
+   "rgb": [
+    0.83,
+    0.0,
+    0.0
+   ],
+   "file": "amada_ram_d40000.obj",
+   "triangles": 4336
+  },
+  {
+   "group": "ram",
+   "material": "f2eded",
+   "rgb": [
+    0.95,
+    0.93,
+    0.93
+   ],
+   "file": "amada_ram_f2eded.obj",
+   "triangles": 3996
+  },
+  {
+   "group": "ram",
+   "material": "laser",
+   "rgb": [
+    1.0,
+    1.0,
+    0.0
+   ],
+   "file": "amada_ram_laser.obj",
+   "triangles": 120
+  },
+  {
+   "group": "static",
+   "material": "12c254",
+   "rgb": [
+    0.07,
+    0.76,
+    0.33
+   ],
+   "file": "amada_static_12c254.obj",
+   "triangles": 88
+  },
+  {
+   "group": "static",
+   "material": "4aa882",
+   "rgb": [
+    0.29,
+    0.66,
+    0.51
+   ],
+   "file": "amada_static_4aa882.obj",
+   "triangles": 326
+  },
+  {
+   "group": "static",
+   "material": "525252",
+   "rgb": [
+    0.32,
+    0.32,
+    0.32
+   ],
+   "file": "amada_static_525252_0.obj",
+   "triangles": 21817
+  },
+  {
+   "group": "static",
+   "material": "525252",
+   "rgb": [
+    0.32,
+    0.32,
+    0.32
+   ],
+   "file": "amada_static_525252_1.obj",
+   "triangles": 13351
+  },
+  {
+   "group": "static",
+   "material": "6363ff",
+   "rgb": [
+    0.39,
+    0.39,
+    1.0
+   ],
+   "file": "amada_static_6363ff.obj",
+   "triangles": 1176
+  },
+  {
+   "group": "static",
+   "material": "808080",
+   "rgb": [
+    0.5,
+    0.5,
+    0.5
+   ],
+   "file": "amada_static_808080.obj",
+   "triangles": 4528
+  },
+  {
+   "group": "static",
+   "material": "ad8717",
+   "rgb": [
+    0.68,
+    0.53,
+    0.09
+   ],
+   "file": "amada_static_ad8717.obj",
+   "triangles": 3728
+  },
+  {
+   "group": "static",
+   "material": "bfbfbf",
+   "rgb": [
+    0.75,
+    0.75,
+    0.75
+   ],
+   "file": "amada_static_bfbfbf_0.obj",
+   "triangles": 21768
+  },
+  {
+   "group": "static",
+   "material": "bfbfbf",
+   "rgb": [
+    0.75,
+    0.75,
+    0.75
+   ],
+   "file": "amada_static_bfbfbf_1.obj",
+   "triangles": 21734
+  },
+  {
+   "group": "static",
+   "material": "bfbfbf",
+   "rgb": [
+    0.75,
+    0.75,
+    0.75
+   ],
+   "file": "amada_static_bfbfbf_2.obj",
+   "triangles": 16194
+  },
+  {
+   "group": "static",
+   "material": "d40000",
+   "rgb": [
+    0.83,
+    0.0,
+    0.0
+   ],
+   "file": "amada_static_d40000.obj",
+   "triangles": 7100
+  },
+  {
+   "group": "static",
+   "material": "ff0000",
+   "rgb": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "file": "amada_static_ff0000.obj",
+   "triangles": 4776
+  },
+  {
+   "group": "static",
+   "material": "ffffff",
+   "rgb": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "file": "amada_static_ffffff.obj",
+   "triangles": 21514
+  },
+  {
+   "group": "static",
+   "material": "plexi",
+   "rgb": [
+    0.0,
+    0.21,
+    0.82
+   ],
+   "file": "amada_static_plexi.obj",
+   "triangles": 968
+  }
+ ]
+}

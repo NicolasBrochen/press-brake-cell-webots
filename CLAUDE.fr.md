@@ -58,4 +58,4 @@ Messages JSON par Emitter / Receiver (une chaîne JSON par paquet).
   à la presse qu'après `following`, et attend `open` avant le retrait. Erreur : job abandonné, robot arrêté.
 - Presse : canal 4 `ready`, `error {cmd,msg}`, `k` répété ; canal 3 `backgauge` avec `r` optionnel ; canal 5 champs
   `phase` et `v`. Butée minimale pour plier : x >= 0.060. `RAM_OPEN = 0.105` (poinçon raccourci), `DIE_TOP_Z = 1.0925`.
-- Maillages Amada et OnRobot : licences non vérifiées, exclus de git (`.gitignore`), jamais publiés.
+- Maillages Amada et OnRobot : licences non vérifiées ; versionnés et publiés à la demande de l'utilisateur (2026-12-09).

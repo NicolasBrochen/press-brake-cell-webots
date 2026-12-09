@@ -60,4 +60,4 @@ JSON messages over Emitter / Receiver (one JSON string per packet).
   press after `following`, and waits for `open` before the retract. Error: job abandoned, robot stopped.
 - Press: channel 4 `ready`, `error {cmd,msg}`, `k` repeated; channel 3 `backgauge` with optional `r`; channel 5 fields
   `phase` and `v`. Minimum backgauge to bend: x >= 0.060. `RAM_OPEN = 0.105` (shortened punch), `DIE_TOP_Z = 1.0925`.
-- Amada and OnRobot meshes: licences not verified, excluded from git (`.gitignore`), never published.
+- Amada and OnRobot meshes: licences not verified; tracked in git and published at the user's request (2026-12-09).

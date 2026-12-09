@@ -7,7 +7,7 @@ from a stack, presents them against the backgauge, **follows the sheet during ea
 profiles on a Euro pallet. The cell produces two parts: a U channel and a Z profile.
 
 > **Third-party CAD.** The cell is built around manufacturer and community CAD models that are *not* covered by any
-> licence granted here, and the Amada and OnRobot meshes are not in the repository. Read
+> licence granted here. Read
 > [Credits and licences](#credits-and-licences) before reusing or redistributing anything.
 
 ## Videos
@@ -77,10 +77,10 @@ back home and production continues with the next blank. Faults and restart have 
 - The two STEP files below, to regenerate the meshes that are not in git.
 - Under WSL, for `tools/run_windows.sh`: Webots and Python installed on Windows.
 
-### Regenerate the missing meshes (required once)
+### Regenerate the meshes (optional)
 
-The Amada and OnRobot meshes are excluded from git. Without them the cell worlds do not load (only the bending tests
-and `worlds/test_sheet.wbt` work). Get the STEP files yourself, under their own terms:
+The Amada and OnRobot meshes are in the repository. To regenerate them, get the STEP files yourself, under their own
+terms:
 
 - `cad/amada/Amada 100-3 Bending Machine.stp`: community model of an Amada 100-3 press brake;
 - `cad/onrobot/315_vgp20_tool.step`: VGP20 model from OnRobot.
@@ -175,8 +175,8 @@ owners.
 
 | Item | Origin | Terms |
 |---|---|---|
-| Amada 100-3 press brake (`PressBrake.proto`, `meshes/amada`) | community CAD model (Autodesk Inventor, 2013); punch and die added | **no known licence**: private use only; meshes **not in the repository** |
-| OnRobot VGP20 gripper (`SheetVacuumGripper.proto`, `meshes/onrobot_vgp20`) | manufacturer CAD | do not redistribute; meshes **not in the repository** |
+| Amada 100-3 press brake (`PressBrake.proto`, `meshes/amada`) | community CAD model (Autodesk Inventor, 2013); punch and die added | **no known licence**; meshes included as converted by this project |
+| OnRobot VGP20 gripper (`SheetVacuumGripper.proto`, `meshes/onrobot_vgp20`) | manufacturer CAD | manufacturer terms; meshes included as converted by this project |
 | UR20 robot (`UR20Cad.proto`, `meshes/ur20`) | official STEP © Universal Robots A/S; official DH parameters | Universal Robots terms for use of graphical documentation (copy next to the meshes) |
 | SICK microScan3 scanner | manufacturer CAD (SICK AG) | no redistribution without the owner's permission |
 | Werma KombiSIGN 71 signal tower | TraceParts / RS Components export | no redistribution without the owner's permission |
